@@ -40,3 +40,6 @@ class CodebaseState(TypedDict):
     attempted_fixes: List[str] # Track attempted fixes to avoid loops
     proposed_patches: List[Dict[str, Any]] # Structured patches waiting for validation
     compile_phase: Optional[Literal["install", "build", "dev_check", "test", "complete"]] # Track build progress
+    mcp_config: Optional[Dict[str, Any]] # MCP server configurations
+    deployment_url: Optional[str] # GitHub repo URL
+    supabase_config: Optional[Dict[str, Any]] # Supabase project credentials

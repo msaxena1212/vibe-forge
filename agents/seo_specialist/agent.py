@@ -10,7 +10,7 @@ async def run_seo_specialist(state: CodebaseState):
     Audits generated code for SEO and Performance.
     """
     llm = get_llm()
-    files = state.get("files", {})
+    files = state.get("files") or {}
     
     if not files:
         return {"current_step": "seo_skipped"}
@@ -51,7 +51,7 @@ async def run_seo_specialist(state: CodebaseState):
     return {
         "seo_report": report or {},
         "current_step": "seo_audit_complete",
-        "total_tokens": tokens,
-        "token_usage": {"seo_specialist": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"seo_specialist": tokens or 0},
         "model_calls": 1
     }

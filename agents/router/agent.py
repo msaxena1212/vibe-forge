@@ -12,7 +12,7 @@ async def run_router(state: CodebaseState):
     """
     llm = get_llm()
     user_intent = state.get("userIntent", "")
-    files = list(state.get("files", {}).keys())
+    files = list((state.get("files") or {}).keys())
     
     # Load prompt
     # Load prompt
@@ -24,7 +24,7 @@ async def run_router(state: CodebaseState):
 
     # Build clean history
     history_text = ""
-    messages_list = state.get("messages", []) or []
+    messages_list = state.get("messages") or []
     
     for msg in messages_list:
         role = "UNKNOWN"
@@ -69,7 +69,7 @@ async def run_router(state: CodebaseState):
     return {
         "current_step": route,
         "framework": framework,
-        "total_tokens": tokens,
-        "token_usage": {"router": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"router": tokens or 0},
         "model_calls": 1
     }

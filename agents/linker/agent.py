@@ -12,7 +12,7 @@ async def run_linker(state: CodebaseState):
     Ensures 100% connectivity and asset pathing hygiene.
     """
     llm = get_llm()
-    files = state.get("files", {})
+    files = state.get("files") or {}
     
     if not files:
         return {"current_step": "linking_skipped"}
@@ -119,10 +119,10 @@ async def run_linker(state: CodebaseState):
     tokens = extract_tokens(response)
     
     return {
-        "files": files, 
+        "files": files or {}, 
         "current_step": "linking_complete" if patches_applied > 0 else "linking_skipped",
         "diagnostic_report": f"Linker Audit: {patches_applied} patches applied.",
-        "total_tokens": tokens,
-        "token_usage": {"linker": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"linker": tokens or 0},
         "model_calls": 1
     }

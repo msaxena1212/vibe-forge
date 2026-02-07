@@ -19,7 +19,19 @@ from agents.ui_specialist.agent import run_ui_specialist
 from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
-from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger
+from agents.deployer.agent import run_deployer
+from utils.experience_logger import log_success_experience
+
+async def run_experience_logger(state: CodebaseState):
+    """
+    Final node to log successful experience to Vector DB.
+    """
+    try:
+        await log_success_experience(state)
+    except Exception as e:
+        print(f"[ERROR] Experience logging failed: {e}")
+    return {"current_step": "complete"}
+from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_deployer
 
 def create_workflow():
     workflow = StateGraph(CodebaseState)
@@ -41,6 +53,8 @@ def create_workflow():
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
+    workflow.add_node("deployer", run_deployer)
+    workflow.add_node("experience_logger", run_experience_logger)
     
     # Advanced Capability Nodes
     workflow.add_node("backend_architect", run_backend_architect)
@@ -93,6 +107,7 @@ def create_workflow():
             "editor": "editor",
             "debugger": "debugger",
             "compiler": "compiler", # Update routing
+            "experience_logger": "experience_logger", # Success -> Log
             "end": END
         }
     )
@@ -105,9 +120,22 @@ def create_workflow():
             "debugger": "debugger", # Build failed -> Debug
             "editor": "editor",     # Escalation -> Rewrite
             "compiler": "compiler", # Next Phase
-            "end": END              # Everything passed -> Done
+            "deployer": "deployer", # Everything passed -> Deploy
+            "experience_logger": "experience_logger", # Explicitly allow skip deploy to log
+            "end": END
         }
     )
+
+    workflow.add_conditional_edges(
+        "deployer",
+        route_deployer,
+        {
+            "experience_logger": "experience_logger",
+            "end": END
+        }
+    )
+    
+    workflow.add_edge("experience_logger", END)
     
     # Post-Fix Routing
     workflow.add_conditional_edges(

@@ -135,7 +135,7 @@ async def trigger_self_healing(project_id: str, report: ErrorReport, store):
         await store.add_chat_message(project_id, "system", f"🚑 Self-Healing Triggered: {report.error}")
         
         final_state = state
-        async for event in workflow.astream(state, config={"recursion_limit": 100}):
+        async for event in workflow.astream(state, config={"recursion_limit": 250}):
             # We can log progress here if we had a logger
             pass
             

@@ -11,8 +11,8 @@ async def run_assigner(state: CodebaseState):
     Assigns tasks to specific agents based on the current state.
     """
     llm = get_llm()
-    user_intent = state.get("userIntent", "")
-    plan = state.get("plan", {})
+    user_intent = state.get("userIntent") or ""
+    plan = state.get("plan") or {}
     
     # Load prompt
     # Load prompt
@@ -37,10 +37,10 @@ async def run_assigner(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "plan": {**plan, "assignments": assignments},
+        "plan": {**(plan or {}), "assignments": assignments},
         "current_step": "assignments_complete",
         "diagnostic_report": f"Assigner: Made {len(assignments)} assignments.",
-        "total_tokens": tokens,
-        "token_usage": {"assigner": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"assigner": tokens or 0},
         "model_calls": 1
     }

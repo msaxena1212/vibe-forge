@@ -11,9 +11,9 @@ async def run_ui_specialist(state: CodebaseState):
     Polishes the UI and adds high-fidelity design elements.
     """
     llm = get_llm()
-    files = state.get("files", {})
-    user_intent = state.get("userIntent", "")
-    design_tokens = state.get("design_tokens", {})
+    files = state.get("files") or {}
+    user_intent = state.get("userIntent") or ""
+    design_tokens = state.get("design_tokens") or {}
     
     # Load prompt
     # Load prompt
@@ -70,10 +70,10 @@ async def run_ui_specialist(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "files": files,
+        "files": files or {},
         "current_step": "ui_polish_complete",
         "diagnostic_report": f"UI Specialist: Applied {patches_applied} visual patches.",
-        "total_tokens": tokens,
-        "token_usage": {"ui_specialist": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"ui_specialist": tokens or 0},
         "model_calls": 1
     }

@@ -28,7 +28,7 @@ def index_codebase():
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     print(f"Indexing codebase at: {root_dir}")
     
-    vs = VectorStore(collection_name="codebase_index", persist_directory=os.path.join(root_dir, ".chroma_db"))
+    vs = VectorStore()
     
     files = get_files_to_index(root_dir)
     print(f"Found {len(files)} files to index.")

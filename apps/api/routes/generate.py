@@ -31,14 +31,139 @@ NODE_NAMES = {
     "compiler": "⚙️ Compiler: Installing & Building Project...",
     "editor": "🔧 Fixer: Refining code for perfection...",
     "debugger": "🩹 Debugger: Surgically repairing errors...",
-    "chatter": "💬 Liaison: Conversing with user..."
+    "chatter": "💬 Liaison: Conversing with user...",
+    "deployer": "🚀 Deployer: Provisioning services & Deploying code..."
 }
 
 from pydantic import BaseModel
 
 class GenerateRequest(BaseModel):
     intent: str
+    user_email: str | None = None
     project_id: str | None = None
+    mcp_config: dict | None = None
+
+@router.post("/chat")
+async def chat_alias(request: dict):
+    """Refactored non-streaming endpoint for legacy frontend compatibility."""
+    intent = request.get("message") or request.get("intent", "high-end")
+    project_id = request.get("history_id") or request.get("project_id")
+    
+    # Run the full workflow synchronously (await final result)
+    # We pass None for mcp_config if not present to avoid Pydantic issues
+    final_state = await run_generation_workflow(intent, project_id, request.get("mcp_config"))
+    
+    # Format into the specific JSON schema the legacy frontend expects
+    # Specifically: data.files as an ARRAY of objects
+    files_dict = final_state.get("files", {})
+    files_array = [{"path": p, "content": f.get("content", "")} for p, f in files_dict.items()]
+    
+    response = {
+        "files": files_array,
+        "message": final_state.get("assistant_response") or "Generation complete!",
+        "history_id": final_state.get("project_id"),
+        "conversation_id": final_state.get("project_id"),
+        "project_id": final_state.get("project_id"),
+        "status": "success"
+    }
+    
+    return response
+
+async def run_generation_workflow(intent: str, project_id: str | None = None, mcp_config: dict | None = None):
+    """Core logic to run the LangGraph workflow and return the final state."""
+    from graph.workflow import create_workflow
+    from graph.state import CodebaseState
+    from apps.api.deps import get_project_store
+    from langchain_core.messages import HumanMessage, AIMessage
+    import uuid
+
+    workflow = create_workflow()
+    active_project_id = project_id or str(uuid.uuid4())
+    store = get_project_store()
+
+    files = {}
+    dependency_graph = {}
+    framework = "react"
+    messages = []
+    total_tokens = 0
+    reasoning = ""
+    plan_summary = ""
+    design_tokens = {}
+
+    existing_data = await store.get_latest(active_project_id)
+    if existing_data:
+        files = existing_data.get("files", {})
+        dependency_graph = existing_data.get("dependencyGraph", {})
+        framework = existing_data.get("framework", "react")
+        total_tokens = existing_data.get("total_tokens", 0)
+        reasoning = existing_data.get("reasoning", "")
+        plan_summary = existing_data.get("plan_summary", "")
+        design_tokens = existing_data.get("design_tokens", {})
+        history = await store.get_chat_messages(active_project_id)
+        for msg in history:
+            if msg.role == "user":
+                messages.append(HumanMessage(content=msg.content))
+            elif msg.role == "assistant":
+                messages.append(AIMessage(content=msg.content))
+
+    initial_state = CodebaseState(
+        files=files,
+        dependencyGraph=dependency_graph,
+        framework=framework,
+        userIntent=intent,
+        messages=messages,
+        reasoning=reasoning if existing_data else "",
+        design_tokens=design_tokens if existing_data else {},
+        plan_summary=plan_summary if existing_data else "",
+        copy_data={},
+        seo_report={},
+        images_to_generate=[],
+        diagnostic_report="",
+        current_step="start",
+        total_tokens=total_tokens,
+        token_usage={},
+        project_id=active_project_id,
+        retry_count=0,
+        errors=[],
+        mcp_config=mcp_config
+    )
+
+    final_result = initial_state.copy()
+    async for event in workflow.astream(initial_state, config={"recursion_limit": 250}):
+        for node_name, update in event.items():
+            for key, value in update.items():
+                if key == "total_tokens":
+                    final_result["total_tokens"] = final_result.get("total_tokens", 0) + value
+                elif key == "model_calls":
+                    final_result["model_calls"] = final_result.get("model_calls", 0) + value
+                elif key == "token_usage":
+                    current = final_result.get("token_usage", {})
+                    for ag, cnt in value.items():
+                        current[ag] = current.get(ag, 0) + cnt
+                    final_result["token_usage"] = current
+                elif key == "files":
+                    cur = final_result.get("files", {})
+                    cur.update(value)
+                    final_result["files"] = cur
+                elif key == "messages":
+                    cur = final_result.get("messages", [])
+                    cur.extend(value)
+                    final_result["messages"] = cur
+                else:
+                    final_result[key] = value
+
+    # Save and finalize
+    from utils.formatter import sanitize_state
+    sanitized_result = sanitize_state(final_result)
+    await store.save_snapshot(intent, sanitized_result, project_id=active_project_id)
+    
+    # Build a response string for compatibility
+    reasoning = sanitized_result.get("reasoning", "")
+    summary = sanitized_result.get("plan_summary", "Project updated.")
+    assistant_text = f"## 🧠 Architect Reasoning\n{reasoning}\n\n## 📋 Technical Plan\n{summary}"
+    final_result["assistant_response"] = assistant_text
+    
+    return final_result
 
 @router.post("/")
 async def generate_project(request: GenerateRequest):
@@ -112,12 +237,40 @@ async def generate_project(request: GenerateRequest):
     # We no longer pre-classify here with rigid keywords.
 
     async def stream_generator():
+        from graph.workflow import create_workflow
+        from graph.state import CodebaseState
+        from apps.api.deps import get_project_store
+        from langchain_core.messages import HumanMessage, AIMessage
+        from utils.formatter import sanitize_state
+        from graph.router import route_request
+        import httpx
+
         try:
             print(f"DEBUG: Streaming start for intent: {intent}")
         except UnicodeEncodeError:
             print(f"DEBUG: Streaming start for intent: {intent.encode('ascii', 'replace').decode()}")
+        
         try:
             workflow = create_workflow()
+            active_project_id = project_id or str(uuid.uuid4())
+            store = get_project_store()
+
+            # 1. Deduct tokens in Django
+            if request.user_email:
+                try:
+                    async with httpx.AsyncClient() as client:
+                        # Use localhost for internal linking if both are local
+                        django_url = os.getenv("DJANGO_API_URL", "http://localhost:8001/api/consume-tokens/")
+                        token_resp = await client.post(django_url, json={"email": request.user_email, "amount": 2})
+                        if token_resp.status_code != 200:
+                            yield json.dumps({"type": "error", "content": f"Token consumption failed: {token_resp.text}"}) + "\n"
+                            return
+                        print(f"DEBUG: Tokens deducted for {request.user_email}")
+                except Exception as te:
+                    print(f"ERROR: Failed to connect to Django for token consumption: {te}")
+                    yield json.dumps({"type": "error", "content": "Authentication/Credit service unreachable."}) + "\n"
+                    return
+
             files = {}
             dependency_graph = {}
             framework = "react"
@@ -127,31 +280,22 @@ async def generate_project(request: GenerateRequest):
             plan_summary = ""
             design_tokens = {}
 
-            # Ensure a project_id exists
-            active_project_id = project_id or str(uuid.uuid4())
-
-            from apps.api.deps import get_project_store
-            store = get_project_store()
-
-            # Load existing state for MODIFY/EXPLAIN/DEBUG
-            if active_project_id and project_id:
-                existing_data = await store.get_latest(active_project_id)
-                if existing_data:
-                    files = existing_data.get("files", {})
-                    dependency_graph = existing_data.get("dependencyGraph", {})
-                    framework = existing_data.get("framework", "react")
-                    total_tokens = existing_data.get("total_tokens", 0)
-                    reasoning = existing_data.get("reasoning", "")
-                    plan_summary = existing_data.get("plan_summary", "")
-                    design_tokens = existing_data.get("design_tokens", {})
-                    history = await store.get_chat_messages(active_project_id)
-                    for msg in history:
-                        if msg.role == "user":
-                            messages.append(HumanMessage(content=msg.content))
-                        elif msg.role == "assistant":
-                            messages.append(AIMessage(content=msg.content))
-
-            # Intent and history will be passed directly to the Router agent.
+            existing_data = await store.get_latest(active_project_id)
+            if existing_data:
+                files = existing_data.get("files", {})
+                # ... (rest of loading logic remains same)
+                dependency_graph = existing_data.get("dependencyGraph", {})
+                framework = existing_data.get("framework", "react")
+                total_tokens = existing_data.get("total_tokens", 0)
+                reasoning = existing_data.get("reasoning", "")
+                plan_summary = existing_data.get("plan_summary", "")
+                design_tokens = existing_data.get("design_tokens", {})
+                history = await store.get_chat_messages(active_project_id)
+                for msg in history:
+                    if msg.role == "user":
+                        messages.append(HumanMessage(content=msg.content))
+                    elif msg.role == "assistant":
+                        messages.append(AIMessage(content=msg.content))
 
             initial_state = CodebaseState(
                 files=files,
@@ -159,9 +303,9 @@ async def generate_project(request: GenerateRequest):
                 framework=framework,
                 userIntent=intent,
                 messages=messages,
-                reasoning=reasoning if active_project_id and project_id else "",
-                design_tokens=design_tokens if active_project_id and project_id else {},
-                plan_summary=plan_summary if active_project_id and project_id else "",
+                reasoning=reasoning if existing_data else "",
+                design_tokens=design_tokens if existing_data else {},
+                plan_summary=plan_summary if existing_data else "",
                 copy_data={},
                 seo_report={},
                 images_to_generate=[],
@@ -171,25 +315,27 @@ async def generate_project(request: GenerateRequest):
                 token_usage={},
                 project_id=active_project_id,
                 retry_count=0,
-                errors=[]
+                errors=[],
+                mcp_config=request.mcp_config
             )
 
-            # Persist early snapshot
-            from utils.formatter import sanitize_state
             await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id)
 
-            # Start workflow streaming
-            from graph.router import route_request
             initial_step = route_request(initial_state)
             if initial_step in NODE_NAMES:
                 yield json.dumps({"type": "status", "name": initial_step, "content": NODE_NAMES[initial_step], "project_id": active_project_id}) + "\n"
 
             final_result = initial_state.copy()
-            async for event in workflow.astream(initial_state, config={"recursion_limit": 100}):
+            async for event in workflow.astream(initial_state, config={"recursion_limit": 250}):
                 for node_name, update in event.items():
                     if "reasoning" in update and update["reasoning"]:
                         yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
-                    # ... (rest of loop logic) ... 
+                    
+                    if "files" in update and update["files"]:
+                        # Yield file updates for real-time code updates
+                        for path, file_data in update["files"].items():
+                            yield json.dumps({"type": "file_update", "path": path, "content": file_data.get("content", ""), "project_id": active_project_id}) + "\n"
+
                     for key, value in update.items():
                         if key == "total_tokens":
                             final_result["total_tokens"] = final_result.get("total_tokens", 0) + value
@@ -208,13 +354,9 @@ async def generate_project(request: GenerateRequest):
                             cur = final_result.get("messages", [])
                             cur.extend(value)
                             final_result["messages"] = cur
-                        elif key == "retry_count":
-                            final_result["retry_count"] = final_result.get("retry_count", 0) + value
                         elif key == "logs":
                             for log in value:
                                 yield json.dumps({"type": "console", "content": log["content"], "source": log["source"], "project_id": active_project_id}) + "\n"
-                        elif key == "diagnostic_report" and value:
-                             yield json.dumps({"type": "console", "content": f"DIAGNOSTIC: {value}", "source": "system", "project_id": active_project_id}) + "\n"
                         elif key == "project_description":
                              yield json.dumps({"type": "description", "content": value, "project_id": active_project_id}) + "\n"
                              final_result[key] = value
@@ -229,42 +371,40 @@ async def generate_project(request: GenerateRequest):
                     elif node_name == "generator": next_node = "linker"
                     elif node_name == "linker": next_node = "seo_specialist"
                     elif node_name == "seo_specialist": next_node = "validator"
-                    elif node_name == "validator": next_node = "compiler" # After QA, we Compile
+                    elif node_name == "validator": next_node = "compiler"
                     elif node_name == "compiler": 
-                        if "errors" in update and update["errors"]:
-                            next_node = "debugger"
-                        else:
-                            next_node = None # End
+                        if "errors" in update and update["errors"]: next_node = "debugger"
+                        else: next_node = "deployer"
+                    elif node_name == "deployer": next_node = None
                     elif node_name == "editor": next_node = "validator"
                     elif node_name == "debugger": next_node = "linker" # Loop back
                     
                     if next_node and next_node in NODE_NAMES:
                         yield json.dumps({"type": "status", "name": next_node, "content": NODE_NAMES[next_node], "project_id": active_project_id}) + "\n"
 
-            # Final processing
+            # Finalize
             sanitized_result = sanitize_state(final_result)
             new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id)
-
-            # Build assistant response
-            last_agent = sanitized_result.get("current_step", "")
             
+            # Reponse building as before
+            last_agent = sanitized_result.get("current_step", "")
             if last_agent == "chat_complete" or "chatter" in sanitized_result.get("token_usage", {}):
-                # Standardized Chat Response
                 latest_chat = ""
                 for msg in reversed(sanitized_result.get("messages", [])):
-                    if msg["role"] == "assistant":
-                        latest_chat = msg["content"]
+                    if isinstance(msg, dict) and msg.get("role") == "assistant":
+                        latest_chat = msg.get("content")
                         break
-                
+                    elif hasattr(msg, 'role') and msg.role == "assistant": # Langchain message object
+                        latest_chat = msg.content
+                        break
                 chat_payload = {
                     "type": "chat",
-                    "response": latest_chat if latest_chat else "I'm ready to help with your project!",
+                    "response": latest_chat or "Ready!",
                     "project_id": new_project_id,
                     "suggestions": sanitized_result.get("suggested_actions", [])
                 }
                 yield json.dumps(chat_payload) + "\n"
             else:
-                # Full Project Generation Response
                 reasoning = sanitized_result.get("reasoning", "")
                 plan_summary = sanitized_result.get("plan_summary", "Enhancing the project.")
                 assistant_text = f"## 🧠 Architect Reasoning\n{reasoning}\n\n## 📋 Technical Plan\n{plan_summary}\n\n"
@@ -293,7 +433,4 @@ async def generate_project(request: GenerateRequest):
             traceback.print_exc()
             yield json.dumps({"type": "error", "content": str(e)}) + "\n"
 
-    return StreamingResponse(stream_generator(), media_type="application/x-ndjson")            
-
-
-
+    return StreamingResponse(stream_generator(), media_type="application/x-ndjson")

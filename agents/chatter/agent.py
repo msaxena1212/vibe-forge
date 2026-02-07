@@ -12,7 +12,7 @@ async def run_chatter(state: CodebaseState):
     """
     llm = get_llm()
     user_intent = state.get("userIntent", "")
-    messages_history = state.get("messages", [])
+    messages_history = state.get("messages") or []
     
     # Load prompt
     # Load prompt
@@ -51,7 +51,7 @@ async def run_chatter(state: CodebaseState):
     try:
         from utils.vector_store import VectorStore
         # Assuming run form root, .chroma_db is in root
-        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
+        vs = VectorStore()
         if vs.count() > 0:
             print(f"[Chatter] Searching vector store for: {user_intent}")
             results = vs.search(user_intent, n_results=3)
@@ -87,8 +87,8 @@ async def run_chatter(state: CodebaseState):
     return {
         "messages": messages_history,
         "current_step": "chat_complete",
-        "total_tokens": tokens,
-        "token_usage": {"chatter": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"chatter": tokens or 0},
         "model_calls": 1,
-        "suggested_actions": suggested_actions
+        "suggested_actions": suggested_actions or []
     }

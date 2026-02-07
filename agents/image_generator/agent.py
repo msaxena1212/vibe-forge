@@ -9,7 +9,7 @@ async def run_image_generator(state: CodebaseState):
     """
     Translates asset requests into cinematic AI prompts and fulfills them to Project Hub.
     """
-    images = state.get("images_to_generate", [])
+    images = state.get("images_to_generate") or []
     if not images:
         return {"current_step": "image_generation_skipped"}
 
@@ -33,7 +33,7 @@ async def run_image_generator(state: CodebaseState):
         system_prompt = f.read()
 
     updated_images = []
-    design_tokens = state.get("design_tokens", {})
+    design_tokens = state.get("design_tokens") or {}
     
     total_gen_tokens = 0
     total_calls = 0
@@ -112,9 +112,9 @@ async def run_image_generator(state: CodebaseState):
         updated_images.append(img)
         
     return {
-        "images_to_generate": updated_images,
+        "images_to_generate": updated_images or [],
         "current_step": "image_generation_complete",
-        "total_tokens": total_gen_tokens,
-        "token_usage": {"image_generator": total_gen_tokens},
+        "total_tokens": total_gen_tokens or 0,
+        "token_usage": {"image_generator": total_gen_tokens or 0},
         "model_calls": total_calls
     }

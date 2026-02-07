@@ -11,10 +11,10 @@ async def run_debugger(state: CodebaseState):
     Surgically fixes issues flagged by the Validator using a debugging specialist LLM.
     """
     llm = get_llm()
-    files = state.get("files", {})
-    diagnostic = state.get("diagnostic_report", "")
-    user_intent = state.get("userIntent", "")
-    attempted_fixes = state.get("attempted_fixes", [])
+    files = state.get("files") or {}
+    diagnostic = state.get("diagnostic_report") or ""
+    user_intent = state.get("userIntent") or ""
+    attempted_fixes = state.get("attempted_fixes") or []
     
     # Pre-processing: Check for MISSING_FILE
     missing_file_hint = ""
@@ -29,26 +29,65 @@ async def run_debugger(state: CodebaseState):
     with open(prompt_path, "r", encoding="utf-8") as f:
         prompt = f.read()
 
-    # Build context
-    # Build context
-    code_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in files.items() if isinstance(path, str)])
+    # Build context (Optimized: Context Pruning)
+    diagnostics_lowered = diagnostic.lower()
+    instructions_lowered = (state.get('fix_instructions', '') or '').lower()
     
-    # --- RAG: RETRIEVE SIMILAR ERROR PATTERNS ---
+    # Files that should ALWAYS be included for environmental context
+    mandatory_context = ["package.json", "vite.config.js", "tailwind.config.js", "index.html", "src/App.jsx", "src/index.jsx"]
+    
+    context_parts = []
+    for path, data in files.items():
+        if not isinstance(path, str): continue
+        
+        path_lowered = path.lower()
+        should_include = False
+        
+        # 1. Mandatory Files
+        if any(m in path_lowered for m in mandatory_context):
+            should_include = True
+        
+        # 2. Files mentioned in Diagnostics (Errors/Logs)
+        if path_lowered in diagnostics_lowered or any(part in diagnostics_lowered for part in path_lowered.split('/')):
+            should_include = True
+            
+        # 3. Files mentioned in Fix Instructions
+        if path_lowered in instructions_lowered:
+            should_include = True
+            
+        if should_include:
+            context_parts.append(f"--- FILE: {path} ---\n{data['content']}")
+        else:
+            # Skip file but log it for debug (optional)
+            pass
+
+    code_context = "\n".join(context_parts)
+    print(f"[Debugger] Context Pruning: Sending {len(context_parts)}/{len(files)} files to LLM.")
+    
+    # --- RAG: RETRIEVE SIMILAR ERROR PATTERNS (Multi-Collection RAG) ---
     rag_context = ""
     try:
         from utils.vector_store import VectorStore
-        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
-        if vs.count() > 0:
-            # Search for the specific error or intent
+        vs = VectorStore()
+        
+        # 1. Search for successful Resolutions (Experience)
+        print(f"[Debugger] Searching error_resolutions for: {diagnostic[:100]}...")
+        res_results = vs.search(diagnostic, n_results=2, collection_name="error_resolutions")
+        if res_results:
+            rag_context += "\n\n### PAST SUCCESSFUL RESOLUTIONS (Apply similar logic):\n"
+            for res in res_results:
+                rag_context += f"{res['content']}\n---\n"
+
+        # 2. Existing codebase patterns
+        if vs.count(collection_name="codebase_index") > 0:
             query = f"{user_intent} {diagnostic[:200]}"
-            print(f"[Debugger] RAG Searching for: {query[:100]}...")
-            results = vs.search(query, n_results=3)
-            
+            print(f"[Debugger] RAG Searching codebase_index for: {query[:100]}...")
+            results = vs.search(query, n_results=3, collection_name="codebase_index")
             if results:
-                rag_context = "\n\n### RELEVANT CODE KNOWLEDGE (RAG):\nThe following snippets from the codebase might be relevant to this error:\n"
+                rag_context += "\n\n### RELEVANT CODE KNOWLEDGE (RAG):\n"
                 for res in results:
                     source = res['metadata'].get('source', 'Unknown')
-                    snippet = res['content'][:1000]
+                    snippet = res['content'][:1000] 
                     rag_context += f"File: {source}\nContent:\n{snippet}\n---\n"
                 print(f"[Debugger] Found {len(results)} relevant RAG snippets.")
     except Exception as e:
@@ -87,18 +126,37 @@ async def run_debugger(state: CodebaseState):
     new_attempted_fixes = list(attempted_fixes)
     
     try:
-        data = parse_json_dict(content)
-        patches = data.get("patches", [])
+        data = parse_json_dict(content) or {}
+        patches = data.get("patches") or []
         log(f"Received {len(patches)} potential fixes from LLM.")
 
         for patch in patches:
             path = patch.get("path")
             new_content = patch.get("new_content")
             
-            if not path: continue
+            if not path or path.lower() == "none" or path.lower() == "undefined":
+                continue
             
             # Standardize Path
-            path = path.replace("\\", "/").strip("./")
+            path = path.replace("\\", "/").strip("/")
+            if path.startswith("./"):
+                path = path[2:]
+            
+            # Root-level preservation logic (Sync with Generator)
+            root_allowlist = [
+                "package.json", "vite.config.js", "tailwind.config.js", "postcss.config.js", 
+                "index.html", ".gitignore", "README.md", ".env", "prisma/schema.prisma",
+                "public/index.html", "tsconfig.json", "jsconfig.json", "eslint.config.js",
+                "server.js", "Dockerfile", "docker-compose.yml"
+            ]
+            
+            is_root_dir = any(path.startswith(d + "/") for d in ["backend", "services", "prisma", "public"])
+            is_root_file = path in root_allowlist or path.startswith(".") or path == "gitignore"
+            
+            if not is_root_dir and not is_root_file and not path.startswith("src/"):
+                log(f"[PATH CORRECTION] Moving {path} to src/{path}")
+                path = f"src/{path}"
+
             if path == "public/index.html": path = "index.html"
             
             # Duplicate check
@@ -113,6 +171,12 @@ async def run_debugger(state: CodebaseState):
             new_attempted_fixes.append(fix_sig)
             
             if new_content == "DELETE_FILE":
+                # CORE FILE IMMUNITY: Never delete foundation files or backend logic
+                denylist = ["package.json", "index.html", "vite.config.js", "tailwind.config.js", "postcss.config.js"]
+                if path in denylist or path.startswith("backend/") or path.startswith("prisma/") or path.startswith("public/"):
+                    log(f"Blocked attempt to delete immune file: {path}", "warning")
+                    continue
+
                 if path in files:
                     del files[path]
                     # Attempt disk deletion
@@ -158,14 +222,21 @@ async def run_debugger(state: CodebaseState):
 
     tokens = extract_tokens(response)
 
+    # --- EXPERIENCE LOGGING (Optimization) ---
+    if patches_applied > 0:
+        try:
+            from utils.experience_logger import log_error_resolution
+            await log_error_resolution(state, diagnostic, fix_instructions)
+        except Exception as e:
+            log(f"Resolution logging failed: {e}", "warning")
+
     return {
         "files": files,
         "current_step": "debugging_complete" if patches_applied > 0 else "debugging_failed",
         "diagnostic_report": f"Debugger: Applied {patches_applied} patches.",
-        "total_tokens": tokens,
-        "token_usage": {"debugger": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"debugger": tokens or 0},
         "model_calls": 1,
-        "token_usage": {"debugger": tokens},
         "logs": logs,
         "attempted_fixes": new_attempted_fixes
     }

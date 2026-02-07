@@ -11,8 +11,8 @@ async def run_react_specialist(state: CodebaseState):
     Implements React/Next.js components.
     """
     llm = get_llm()
-    files = state.get("files", {})
-    user_intent = state.get("userIntent", "")
+    files = state.get("files") or {}
+    user_intent = state.get("userIntent") or ""
     
     # Load prompt
     # Load prompt
@@ -30,7 +30,8 @@ async def run_react_specialist(state: CodebaseState):
         HumanMessage(content=f"User Intent: {user_intent}\n\nCURRENT CODE:\n{code_context}")
     ]
     
-    response = await llm.ainvoke(messages)
+    from utils.llm import resilient_call
+    response = await resilient_call(llm.ainvoke, messages)
     content = response.content
     
     patches_applied = 0
@@ -73,9 +74,9 @@ async def run_react_specialist(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "files": files,
+        "files": files or {},
         "current_step": "react_implementation_complete",
-        "total_tokens": tokens,
-        "token_usage": {"react_specialist": tokens},
+        "total_tokens": tokens or 0,
+        "token_usage": {"react_specialist": tokens or 0},
         "model_calls": 1
     }

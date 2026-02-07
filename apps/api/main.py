@@ -1,10 +1,12 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from apps.api.routes import generate, edit, validate, report
+from apps.api.routes import generate, edit, validate, report, auth
 import uvicorn
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 app = FastAPI(title="Vibe LangGraph API", version="0.1.0")
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,37 +22,42 @@ app.include_router(generate.router, prefix="/api/v1/generate", tags=["generate"]
 app.include_router(edit.router, prefix="/api/v1/edit", tags=["edit"])
 app.include_router(validate.router, prefix="/api/v1/validate", tags=["validate"])
 app.include_router(report.router, prefix="/api/v1/projects", tags=["report"])
+app.include_router(auth.router, prefix="/api/v1", tags=["auth"])
 
 import mimetypes
 mimetypes.add_type('application/javascript', '.js')
 mimetypes.add_type('application/javascript', '.jsx')
 
 # ROBUST PATH RESOLUTION
-# Get the project root directory (3 levels up from apps/api/main.py)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
-PROJECTS_DIR = os.path.join(FRONTEND_DIR, "p")
+PROJECTS_DIR = os.path.join(BASE_DIR, "frontend", "p")
 
-if not os.path.exists(FRONTEND_DIR):
-    os.makedirs(FRONTEND_DIR, exist_ok=True)
 if not os.path.exists(PROJECTS_DIR):
     os.makedirs(PROJECTS_DIR, exist_ok=True)
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR, html=True), name="static")
-
 @app.get("/")
 async def root():
-    return FileResponse(os.path.join(FRONTEND_DIR, 'index.html'))
+    return {
+        "name": "Vibe LangGraph API",
+        "version": "0.1.0",
+        "status": "operational",
+        "endpoints": {
+            "generate": "/api/v1/generate",
+            "edit": "/api/v1/edit",
+            "validate": "/api/v1/validate",
+            "projects": "/api/v1/projects"
+        }
+    }
 
-# SPA Fallback for Projects
-@app.get("/static/p/{project_id}/{file_path:path}")
+@app.get("/health")
+async def health():
+    return {"status": "healthy", "service": "vibe-api"}
+
+# Project Serving Logic
+@app.get("/p/{project_id}/{file_path:path}")
 async def serve_project_files(project_id: str, file_path: str):
-    import os
-    from fastapi import HTTPException
-    
     project_root = os.path.join(PROJECTS_DIR, project_id)
     
-    # Security check: prevent directory traversal
     if ".." in file_path:
         raise HTTPException(status_code=400, detail="Invalid path")
 
@@ -65,14 +72,11 @@ async def serve_project_files(project_id: str, file_path: str):
         return FileResponse(full_path)
     
     # 3. SPA Fallback: If not found, and likely a route, serve index.html
-    # Only fallback if it DOES NOT have an extension (likely a route like /about)
     filename = os.path.basename(file_path)
     if "." not in filename:
-        # Serve dist/index.html if built
         dist_index = os.path.join(project_root, "dist", "index.html")
         if os.path.exists(dist_index):
              return FileResponse(dist_index)
-        # Fallback to root index.html (experimental/dev)
         root_index = os.path.join(project_root, "index.html")
         if os.path.exists(root_index):
              return FileResponse(root_index)
@@ -107,4 +111,6 @@ async def get_project_messages(project_id: str):
     return messages
 
 if __name__ == "__main__":
-    uvicorn.run("apps.api.main:app", host="0.0.0.0", port=8000, reload=True)
+    host = os.getenv("HOST", "[IP_ADDRESS]")
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run("apps.api.main:app", host=host, port=port)

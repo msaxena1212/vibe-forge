@@ -11,8 +11,8 @@ async def run_fetch_images(state: CodebaseState):
     Sourcing visual assets for the project.
     """
     llm = get_llm()
-    images_to_generate = state.get("images_to_generate", [])
-    user_intent = state.get("userIntent", "")
+    images_to_generate = state.get("images_to_generate") or []
+    user_intent = state.get("userIntent") or ""
     
     # Load prompt
     # Load prompt
@@ -40,7 +40,7 @@ async def run_fetch_images(state: CodebaseState):
     tokens = extract_tokens(response)
 
     # In a real app, we might download these. For now, we update the state.
-    current_images = state.get("images_to_generate", [])
+    current_images = state.get("images_to_generate") or []
     for asset in assets:
         current_images.append({
             "path": asset.get("path"),
@@ -49,8 +49,8 @@ async def run_fetch_images(state: CodebaseState):
         })
 
     return {
-        "images_to_generate": current_images,
+        "images_to_generate": current_images or [],
         "current_step": "assets_sourced",
-        "total_tokens": tokens,
-        "token_usage": {"fetch_images": tokens}
+        "total_tokens": tokens or 0,
+        "token_usage": {"fetch_images": tokens or 0}
     }
