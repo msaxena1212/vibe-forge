@@ -1,0 +1,53 @@
+# ============================================================
+# CHANGED: Switched from Google Gemini to Groq models
+# ============================================================
+# Popular Groq Models:
+# - llama-3.3-70b-versatile: Most capable, best for complex reasoning
+# - llama-3.1-70b-versatile: Previous generation, still very good
+# - mixtral-8x7b-32768: Good for coding tasks with long context
+# - gemma2-9b-it: Smaller, faster, good for simple tasks
+# ============================================================
+
+# models:
+#   # CHANGED: All models now use Groq's llama-3.3-70b-versatile
+#   planner: llama-3.3-70b-versatile
+#   generator: llama-3.3-70b-versatile
+#   editor: llama-3.3-70b-versatile
+#   linker: llama-3.3-70b-versatile
+#   assigner: llama-3.3-70b-versatile
+#   backend_architect: llama-3.3-70b-versatile
+#   react_specialist: llama-3.3-70b-versatile
+#   seeker: llama-3.3-70b-versatile
+#   chatter: llama-3.3-70b-versatile  # Can use gemma2-9b-it for faster responses
+#   debugger: llama-3.3-70b-versatile
+#   copywriter: llama-3.3-70b-versatile
+#   frontend_developer: llama-3.3-70b-versatile
+#   fetch_images: llama-3.3-70b-versatile
+#   image_generator: llama-3.3-70b-versatile
+#   router: llama-3.3-70b-versatile
+#   seo_specialist: llama-3.3-70b-versatile
+#   ui_specialist: llama-3.3-70b-versatile
+#   validator: llama-3.3-70b-versatile
+
+# ============================================================
+# ORIGINAL GEMINI MODELS (COMMENTED OUT FOR REFERENCE)
+# ============================================================
+models:
+  planner: models/gemini-2.0-flash
+  generator: models/gemini-2.0-flash
+  editor: models/gemini-2.0-flash
+  linker: models/gemini-2.0-flash
+  assigner: models/gemini-2.0-flash
+  backend_architect: models/gemini-2.0-flash
+  react_specialist: models/gemini-2.0-flash
+  seeker: models/gemini-2.0-flash
+  chatter: models/gemini-2.0-flash
+  debugger: models/gemini-2.0-flash
+  copywriter: models/gemini-2.0-flash
+  frontend_developer: models/gemini-2.0-flash
+  fetch_images: models/gemini-2.0-flash
+  image_generator: models/gemini-2.0-flash
+  router: models/gemini-2.0-flash
+  seo_specialist: models/gemini-2.0-flash
+  ui_specialist: models/gemini-2.0-flash
+  validator: models/gemini-2.0-flash

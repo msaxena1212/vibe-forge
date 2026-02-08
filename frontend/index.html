@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibe-LangGraph | Agentic Coding</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
+    <!-- ============================================================ -->
+    <!-- NEW CODE (VFS): VFS + WebContainer module -->
+    <!-- ============================================================ -->
+    <script src="/static/vfs.js"></script>
+    <!-- ============================================================ -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        'cosmic-bg': '#0a0a0f',
+                        'cosmic-card': '#13131f',
+                        'cosmic-accent': '#6366f1',
+                        'cosmic-text': '#e0e7ff',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0a0a0f;
+            color: #e0e7ff;
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.1) 0%, transparent 20%);
+        }
+
+        .glass-panel {
+            background: rgba(19, 19, 31, 0.6);
+            backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        .animate-slide-up {
+            animation: slideUp 0.4s ease-out forwards;
+        }
+
+        .animate-slide-left {
+            animation: slideLeft 0.3s ease-out forwards;
+        }
+
+        .animate-slide-right {
+            animation: slideRight 0.3s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideLeft {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes slideRight {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .animate-pulse-glow {
+            animation: pulse-glow 2s infinite;
+        }
+
+        @keyframes pulse-glow {
+            0% {
+                box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(99, 102, 241, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0a0a0f;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        .markdown-content h1,
+        .markdown-content h2,
+        .markdown-content h3 {
+            font-weight: 600;
+            color: #fff;
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .markdown-content h2 {
+            font-size: 1.1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 0.2rem;
+        }
+
+        .markdown-content p {
+            margin-bottom: 0.75rem;
+            line-height: 1.5;
+        }
+
+        .markdown-content ul {
+            list-style-type: disc;
+            padding-left: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .markdown-content li {
+            margin-bottom: 0.25rem;
+        }
+
+        .markdown-content code {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 0.1rem 0.3rem;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+
+        /* VS Code-style file explorer tree */
+        .tree-folder > .tree-children { display: none; }
+        .tree-folder.open > .tree-children { display: block; }
+        .tree-folder > .tree-label .chevron { transition: transform 0.15s; }
+        .tree-folder.open > .tree-label .chevron { transform: rotate(90deg); }
+
+        .tree-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 0 2px 0;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 13px;
+            user-select: none;
+            white-space: nowrap;
+        }
+        .tree-label:hover { background: rgba(255,255,255,0.05); }
+        .tree-label.active { color: #818cf8; background: rgba(99,102,241,0.1); }
+        .tree-children { padding-left: 12px; border-left: 1px solid rgba(255,255,255,0.05); margin-left: 7px; }
+    </style>
+</head>
+
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="h-16 border-b border-white/5 flex items-center px-8 glass-panel z-10">
+        <div class="flex items-center gap-3">
+            <div
+                class="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
+                V</div>
+            <h1
+                class="text-xl font-semibold tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-blue-200 to-white">
+                Vibe-LangGraph</h1>
+        </div>
+        <div class="ml-auto flex items-center gap-4 text-sm text-gray-400">
+            <span class="flex items-center gap-1">
+                <div class="w-2 h-2 rounded-full bg-green-500"></div> System Online
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex overflow-hidden">
+
+        <!-- Left Sidebar: Interaction -->
+        <div class="w-1/3 min-w-[350px] max-w-[500px] border-r border-white/5 flex flex-col glass-panel">
+            <div class="p-6 flex-1 flex flex-col gap-6 overflow-y-auto">
+
+                <!-- Chat Interface -->
+                <div id="chat-view" class="flex flex-col gap-4">
+                    <div class="bg-indigo-500/10 border border-indigo-500/20 p-4 rounded-xl">
+                        <p class="text-sm text-indigo-200">Hi! I'm your AI architect. What shall we build today?</p>
+                    </div>
+
+                    <!-- User Input -->
+                    <div id="chat-history" class="space-y-4"></div>
+                </div>
+
+                <!-- History View (Hidden by default) -->
+                <div id="history-view" class="hidden flex flex-col gap-4">
+                    <h2 class="text-lg font-semibold text-indigo-300 px-2">Project History</h2>
+                    <div id="project-history-list" class="space-y-3">
+                        <!-- History items will go here -->
+                        <p class="text-gray-500 text-sm p-4 text-center">No projects found</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- View Toggles -->
+            <div class="px-6 py-3 border-t border-white/5 flex flex-col gap-2">
+                <div class="flex gap-2">
+                    <button onclick="toggleSidebarView('chat')" id="btn-show-chat"
+                        class="flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg transition-all">Chat</button>
+                    <button onclick="toggleSidebarView('history')" id="btn-show-history"
+                        class="flex-1 py-2 text-xs font-semibold rounded-lg bg-white/5 text-gray-400 hover:text-white transition-all">History</button>
+                </div>
+
+                <button onclick="createNewChat()"
+                    class="w-full py-2 text-[10px] uppercase tracking-widest font-bold rounded-lg border border-white/10 text-gray-500 hover:text-indigo-400 hover:border-indigo-500/30 transition-all flex items-center justify-center gap-2">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    New Chat
+                </button>
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-6 border-t border-white/5 bg-black/20">
+                <div class="relative">
+                    <textarea id="user-input"
+                        class="w-full bg-[#1a1a24] border border-white/10 rounded-xl p-4 pr-12 text-sm focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all resize-none h-24"
+                        placeholder="Describe your app (e.g., 'A pomodoro timer with a dark theme')... (Ctrl+Enter to send)"
+                        onkeydown="if(event.ctrlKey && event.key==='Enter'){event.preventDefault();generateProject();}"></textarea>
+                    <button onclick="generateProject()"
+                        class="absolute bottom-3 right-3 p-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-white transition-colors shadow-lg shadow-indigo-600/20">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Content: Visualization & Code -->
+        <div class="flex-1 flex flex-col bg-[#0d0d14] relative">
+
+            <!-- Tabs -->
+            <div class="h-12 border-b border-white/5 flex items-center px-4 gap-1 bg-black/20">
+                <button id="tab-codebase" onclick="switchTab('codebase')"
+                    class="px-4 py-2 text-sm text-indigo-400 border-b-2 border-indigo-500 bg-indigo-500/5 transition-all">Codebase</button>
+                <button id="tab-preview" onclick="switchTab('preview')"
+                    class="px-4 py-2 text-sm text-gray-500 hover:text-gray-300 transition-all">Preview</button>
+                <button id="tab-state" onclick="switchTab('state')"
+                    class="px-4 py-2 text-sm text-gray-500 hover:text-gray-300 transition-all">Graph State</button>
+                <!-- ============================================================ -->
+                <!-- NEW CODE (VFS): Terminal tab for WebContainer build logs -->
+                <!-- ============================================================ -->
+                <button id="tab-terminal" onclick="switchTab('terminal')"
+                    class="px-4 py-2 text-sm text-gray-500 hover:text-gray-300 transition-all">Terminal</button>
+                <!-- ============================================================ -->
+
+                <a id="btn-open-new-tab" href="#" target="_blank"
+                    class="ml-auto hidden flex items-center gap-2 text-xs font-semibold text-indigo-400 bg-indigo-500/10 px-3 py-1.5 rounded-lg hover:bg-indigo-500/20 transition-all border border-indigo-500/20 group">
+                    <svg class="w-3 h-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                    </svg>
+                    Open in New Tab
+                </a>
+            </div>
+
+            <!-- Content Area -->
+            <div class="flex-1 flex overflow-hidden">
+
+                <!-- Workbench: Explorer + Editor/Preview/Logs -->
+                <div id="workbench" class="flex-1 flex overflow-hidden">
+                    <!-- File Explorer (Common) -->
+                    <div class="w-60 border-r border-white/5 bg-[#11111a] flex flex-col">
+                        <div
+                            class="p-3 text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center">
+                            <span>Explorer</span>
+                            <span id="active-file-count" class="text-[10px] text-indigo-500 font-mono">0</span>
+                        </div>
+                        <div id="file-list" class="flex-1 overflow-y-auto p-2 space-y-1">
+                            <div class="text-gray-600 text-sm italic p-2 text-center mt-10">No files generated yet</div>
+                        </div>
+
+                        <!-- Project Stats -->
+                        <div id="project-stats" class="p-4 border-t border-white/5 bg-black/10 hidden">
+                            <div class="text-[10px] font-semibold text-gray-500 uppercase mb-2 tracking-widest">Project
+                                Info</div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-gray-500">Framework</span>
+                                    <span id="stat-framework" class="text-indigo-400 font-medium">-</span>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-gray-500">Files</span>
+                                    <span id="stat-files" class="text-indigo-400 font-medium">-</span>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-gray-500">Tokens</span>
+                                    <span id="stat-tokens" class="text-indigo-400 font-medium font-mono">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cental Panel -->
+                    <div class="flex-1 flex flex-col overflow-hidden relative">
+                        <!-- Codebase View -->
+                        <div id="view-codebase" class="flex-1 flex flex-col bg-[#0a0a0f] min-h-0">
+                            <div id="editor-filename"
+                                class="h-10 border-b border-white/5 flex items-center px-4 text-xs text-indigo-400 font-mono select-none bg-black/20 flex-shrink-0">
+                                No file selected
+                            </div>
+                            <div class="flex-1 overflow-auto min-h-0">
+                                <pre id="code-content"
+                                    class="p-4 text-sm font-mono text-gray-300 leading-relaxed whitespace-pre overflow-visible"></pre>
+                            </div>
+                        </div>
+
+                        <!-- Preview View -->
+                        <div id="view-preview" class="flex-1 hidden bg-white flex flex-col">
+                            <div
+                                class="h-10 border-b border-gray-200 bg-gray-50 flex items-center px-4 justify-between">
+                                <div class="flex items-center gap-4">
+                                    <span
+                                        class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Preview</span>
+                                    <button onclick="manualCompile()"
+                                        class="flex items-center gap-1.5 px-3 py-1 text-[10px] font-bold uppercase tracking-wide rounded-md bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-sm">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                        Run
+                                    </button>
+                                </div>
+                                <div id="preview-url-display"
+                                    class="text-[10px] font-mono text-gray-400 truncate max-w-md"></div>
+                            </div>
+                            <iframe id="preview-frame" class="flex-1 w-full border-none bg-white"></iframe>
+                        </div>
+
+                        <!-- Graph State View -->
+                        <div id="view-state" class="flex-1 hidden bg-[#0a0a0f] overflow-auto min-h-0 p-6">
+                            <h2 class="text-lg font-semibold mb-4 text-indigo-300 flex-shrink-0">LangGraph State</h2>
+                            <div class="overflow-auto">
+                                <pre id="state-content"
+                                    class="text-xs font-mono text-gray-400 bg-black/30 p-4 rounded-xl border border-white/5 whitespace-pre overflow-visible"></pre>
+                            </div>
+                        </div>
+
+                        <!-- ============================================================ -->
+                        <!-- NEW CODE (VFS): Terminal View for WebContainer build logs -->
+                        <!-- ============================================================ -->
+                        <div id="view-terminal" class="flex-1 hidden bg-[#0a0a0f] flex flex-col min-h-0">
+                            <div class="h-10 border-b border-white/5 flex items-center px-4 justify-between bg-black/20 flex-shrink-0">
+                                <div class="flex items-center gap-2">
+                                    <div id="terminal-status-dot" class="w-2 h-2 rounded-full bg-gray-500"></div>
+                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">WebContainer Terminal</span>
+                                </div>
+                                <button onclick="clearTerminal()" class="text-[10px] text-gray-500 hover:text-gray-300 transition-colors">Clear</button>
+                            </div>
+                            <div class="flex-1 overflow-auto min-h-0 bg-black/50">
+                                <pre id="terminal-content"
+                                    class="p-4 text-xs font-mono text-green-400 leading-relaxed whitespace-pre overflow-visible"></pre>
+                            </div>
+                        </div>
+                        <!-- ============================================================ -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Loader Overlay -->
+            <div id="loader"
+                class="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center flex-col gap-4 z-50 hidden opacity-0 transition-opacity duration-300">
+                <div class="relative w-16 h-16">
+                    <div class="absolute inset-0 rounded-full border-4 border-indigo-500/30"></div>
+                    <div class="absolute inset-0 rounded-full border-4 border-t-indigo-500 animate-spin"></div>
+                </div>
+                <div class="text-indigo-200 font-medium animate-pulse" id="loader-text">Initializing Agents...</div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // State
+        let currentFiles = {};
+        let lastState = {};
+        let currentProjectId = null;
+
+        // ============================================================
+        // NEW CODE (VFS): VFS Coordinator instance
+        // ============================================================
+        let vfsCoordinator = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            console.log("Vibe-LangGraph Frontend Initialized (VFS Mode)");
+            loadProjectHistory();
+
+            // Initialize VFS
+            try {
+                vfsCoordinator = new VFSCoordinator();
+                await vfsCoordinator.init();
+
+                // Wire up UI callbacks
+                vfsCoordinator.onFileReceived = (path, agent) => {
+                    appendTerminalLine(`[file] ${path} (${agent})`);
+                };
+
+                vfsCoordinator.onCompileStart = () => {
+                    appendTerminalLine('[compile] WebContainer compilation starting...');
+                    const dot = document.getElementById('terminal-status-dot');
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-yellow-500 animate-pulse';
+                };
+
+                vfsCoordinator.onCompileComplete = (url) => {
+                    appendTerminalLine(`[compile] Dev server ready: ${url}`);
+                    const dot = document.getElementById('terminal-status-dot');
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-green-500';
+
+                    // Update preview iframe
+                    const frame = document.getElementById('preview-frame');
+                    if (frame) {
+                        frame.removeAttribute('srcdoc');
+                        frame.src = url;
+                    }
+                    document.getElementById('preview-url-display').textContent = `WebContainer: ${url}`;
+                };
+
+                vfsCoordinator.onCompileError = (error) => {
+                    appendTerminalLine(`[error] Compilation failed: ${error.message}`);
+                    const dot = document.getElementById('terminal-status-dot');
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-red-500';
+                };
+
+                vfsCoordinator.onTerminalOutput = (line) => {
+                    appendTerminalLine(line);
+                };
+
+                console.log('[VFS] VFSCoordinator initialized successfully.');
+            } catch (e) {
+                console.warn('[VFS] VFS initialization failed (WebContainers may not be supported):', e);
+            }
+        });
+        // ============================================================
+
+        function toggleSidebarView(view) {
+            const chatView = document.getElementById('chat-view');
+            const historyView = document.getElementById('history-view');
+            const btnChat = document.getElementById('btn-show-chat');
+            const btnHistory = document.getElementById('btn-show-history');
+            const inputArea = document.querySelector('.p-6.border-t.border-white\\/5');
+
+            if (view === 'chat') {
+                chatView.classList.remove('hidden');
+                historyView.classList.add('hidden');
+                inputArea.classList.remove('hidden');
+                btnChat.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg transition-all";
+                btnHistory.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-white/5 text-gray-400 hover:text-white transition-all";
+            } else {
+                chatView.classList.add('hidden');
+                historyView.classList.remove('hidden');
+                inputArea.classList.add('hidden');
+                btnChat.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-white/5 text-gray-400 hover:text-white transition-all";
+                btnHistory.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow-lg transition-all";
+                loadProjectHistory();
+            }
+        }
+
+        async function loadProjectHistory() {
+            try {
+                const response = await fetch('/api/v1/projects');
+                const projects = await response.json();
+                const list = document.getElementById('project-history-list');
+                list.innerHTML = '';
+
+                if (projects.length === 0) {
+                    list.innerHTML = '<p class="text-gray-500 text-sm p-4 text-center">No projects found</p>';
+                    return;
+                }
+
+                projects.forEach(p => {
+                    const item = document.createElement('div');
+                    item.className = "glass-panel p-4 rounded-xl hover:border-indigo-500/50 cursor-pointer transition-all border-white/5";
+                    item.innerHTML = `
+                        <div class="flex justify-between items-start mb-1">
+                            <h3 class="text-sm font-semibold text-indigo-200 truncate pr-2">${p.user_intent}</h3>
+                            <span class="text-[10px] text-gray-500">${new Date(p.created_at).toLocaleDateString()}</span>
+                        </div>
+                        <p class="text-xs text-gray-500 line-clamp-1 mb-2">${p.description || 'No description'}</p>
+                        <div class="flex gap-2">
+                            <span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 uppercase font-bold">${p.framework || 'vanilla'}</span>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400 font-mono">${(p.total_tokens || 0).toLocaleString()} tokens</span>
+                        </div>
+                    `;
+                    item.onclick = () => loadProject(p.id);
+                    list.appendChild(item);
+                });
+            } catch (e) {
+                console.error("Failed to load history:", e);
+            }
+        }
+
+        async function loadProject(id) {
+            showLoader(true);
+            updateLoaderText("Loading project snapshot...");
+            try {
+                // ============================================================
+                // NEW CODE (VFS): Try loading files from IndexedDB first
+                // ============================================================
+                let vfsFiles = null;
+                if (vfsCoordinator) {
+                    try {
+                        vfsFiles = await vfsCoordinator.loadProject(id);
+                        if (vfsFiles && Object.keys(vfsFiles).length > 0) {
+                            console.log(`[VFS] Loaded ${Object.keys(vfsFiles).length} files from IndexedDB`);
+                        } else {
+                            vfsFiles = null;
+                        }
+                    } catch (e) {
+                        console.warn('[VFS] IndexedDB load failed, falling back to DB:', e);
+                    }
+                }
+                // ============================================================
+
+                const response = await fetch('/api/v1/projects');
+                const projects = await response.json();
+                const data = projects.find(p => p.id === id);
+
+                if (data) {
+                    currentProjectId = id;
+                    // VFS: Prefer IndexedDB files, fallback to DB files
+                    currentFiles = (vfsFiles && Object.keys(vfsFiles).length > 0) ? vfsFiles : (data.files || {});
+                    lastState = data;
+
+                    // Update UI
+                    const updateStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+                    document.getElementById('project-stats').classList.remove('hidden');
+                    updateStat('stat-framework', data.framework || 'vanilla');
+                    updateStat('stat-files', Object.keys(currentFiles).length);
+                    updateStat('stat-tokens', (data.total_tokens || 0).toLocaleString());
+                    updateStat('active-file-count', Object.keys(currentFiles).length);
+
+                    _expandAllFolders(currentFiles);
+                    renderFileList(currentFiles);
+                    const firstFile = Object.keys(currentFiles)[0];
+                    if (firstFile) selectFile(firstFile);
+
+                    toggleSidebarView('chat');
+
+                    if (currentFiles && Object.keys(currentFiles).some(p => p.endsWith('.html'))) {
+                        syncPreview();
+                    }
+
+                    await loadChatHistory(id);
+                }
+            } catch (e) {
+                console.error("Load failed:", e);
+                addMessage('system', "Load failed: " + e.message, true);
+            } finally {
+                showLoader(false);
+            }
+        }
+
+        async function loadChatHistory(projectId) {
+            try {
+                const response = await fetch(`/api/v1/projects/${projectId}/messages`);
+                const messages = await response.json();
+
+                const history = document.getElementById('chat-history');
+                history.innerHTML = '';
+
+                if (messages && messages.length > 0) {
+                    messages.forEach(msg => {
+                        addMessage(msg.role, msg.content);
+                    });
+                } else {
+                    const pResp = await fetch('/api/v1/projects');
+                    const projects = await pResp.json();
+                    const data = projects.find(p => p.id === projectId);
+                    if (data) {
+                        addMessage('user', data.user_intent);
+                        addMessage('assistant', "Project loaded. You can continue our conversation here.");
+                    }
+                }
+            } catch (e) {
+                console.error("Chat load failed:", e);
+            }
+        }
+
+        function createNewChat() {
+            currentProjectId = null;
+            currentFiles = {};
+            lastState = {};
+            _expandedFolders.clear();
+
+            document.getElementById('chat-history').innerHTML = '';
+            document.getElementById('file-list').innerHTML = '<div class="text-gray-600 text-sm italic p-2 text-center mt-10">No files generated yet</div>';
+            document.getElementById('project-stats').classList.add('hidden');
+            document.getElementById('active-file-count').textContent = '0';
+            document.getElementById('editor-filename').textContent = 'No file selected';
+            document.getElementById('code-content').textContent = '';
+
+            const frame = document.getElementById('preview-frame');
+            if (frame) {
+                frame.src = 'about:blank';
+                frame.removeAttribute('srcdoc');
+            }
+
+            switchTab('codebase');
+            toggleSidebarView('chat');
+            addMessage('assistant', "New session started. Every trace of previous projects has been flushed from the workbench. What shall we architect now?");
+        }
+
+        function switchTab(tab) {
+            // ============================================================
+            // MODIFIED (VFS): Added 'terminal' tab
+            // ============================================================
+            ['codebase', 'preview', 'state', 'terminal'].forEach(t => {
+                const el = document.getElementById(`view-${t}`);
+                if (el) el.classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                if (btn) {
+                    btn.classList.remove('text-indigo-400', 'border-b-2', 'border-indigo-500', 'bg-indigo-500/5');
+                    btn.classList.add('text-gray-500');
+                }
+            });
+
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            activeBtn.classList.add('text-indigo-400', 'border-b-2', 'border-indigo-500', 'bg-indigo-500/5');
+            activeBtn.classList.remove('text-gray-500');
+
+            if (tab === 'preview') syncPreview();
+            if (tab === 'state') renderGraphState();
+        }
+
+        function renderGraphState() {
+            const container = document.getElementById('state-content');
+            container.textContent = JSON.stringify(lastState, null, 2);
+        }
+
+        async function syncPreview() {
+            const frame = document.getElementById('preview-frame');
+            if (!currentProjectId) {
+                frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #666;"><h3>New Session</h3><p>Generate a project to see the preview.</p></div>';
+                return;
+            }
+
+            // ============================================================
+            // NEW CODE (VFS): Check WebContainer dev server first
+            // ============================================================
+            if (vfsCoordinator) {
+                const wcUrl = vfsCoordinator.getPreviewURL();
+                if (wcUrl) {
+                    console.log("[VFS] Using WebContainer dev server for preview:", wcUrl);
+                    frame.removeAttribute('srcdoc');
+                    frame.src = wcUrl;
+                    document.getElementById('preview-url-display').textContent = `WebContainer: ${wcUrl}`;
+
+                    const btnNewTab = document.getElementById('btn-open-new-tab');
+                    if (btnNewTab) {
+                        btnNewTab.href = wcUrl;
+                        btnNewTab.classList.remove('hidden');
+                    }
+                    return;
+                }
+
+                // WebContainer exists but dev server not ready yet — show status
+                if (vfsCoordinator.isCompiling) {
+                    frame.removeAttribute('src');
+                    frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #a5b4fc; background: #0a0a0f; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">' +
+                        '<div style="width: 40px; height: 40px; border: 3px solid rgba(99,102,241,0.3); border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite;"></div>' +
+                        '<h3 style="margin-top: 20px; color: #818cf8;">WebContainer Compiling...</h3>' +
+                        '<p style="color: #6b7280; font-size: 13px; margin-top: 8px;">Running npm install and starting dev server.</p>' +
+                        '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Check the Terminal tab for build progress.</p>' +
+                        '<style>@keyframes spin { to { transform: rotate(360deg); } }</style>' +
+                        '</div>';
+                    document.getElementById('preview-url-display').textContent = 'WebContainer: Compiling...';
+                    return;
+                }
+            }
+            // ============================================================
+
+            const isReact = currentFiles['package.json'] || Object.keys(currentFiles).some(f => f.endsWith('.jsx'));
+
+            if (isReact) {
+                // Show a waiting message instead of the broken Babel fallback
+                const crossOriginOk = window.crossOriginIsolated;
+                let statusMsg = '';
+                if (!crossOriginOk) {
+                    statusMsg = '<p style="color: #f87171; font-size: 13px; margin-top: 12px;">Cross-origin isolation is not enabled.</p>' +
+                        '<p style="color: #6b7280; font-size: 11px; margin-top: 4px;">The server must send COOP/COEP headers for WebContainers to work.</p>';
+                } else {
+                    statusMsg = '<p style="color: #6b7280; font-size: 13px; margin-top: 12px;">WebContainer will start after code generation completes.</p>' +
+                        '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Check the Terminal tab for status.</p>';
+                }
+
+                frame.removeAttribute('src');
+                frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #a5b4fc; background: #0a0a0f; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">' +
+                    '<h3 style="color: #818cf8;">Preview Waiting for WebContainer</h3>' +
+                    statusMsg +
+                    '</div>';
+                document.getElementById('preview-url-display').textContent = 'Waiting for WebContainer...';
+            } else {
+                // Static HTML projects can be rendered inline
+                const htmlFile = currentFiles['index.html'];
+                if (htmlFile) {
+                    frame.removeAttribute('src');
+                    frame.srcdoc = htmlFile.content;
+                    document.getElementById('preview-url-display').textContent = 'Static HTML Preview';
+                } else {
+                    frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #666;"><h3>No Preview Available</h3><p>Waiting for WebContainer compilation...</p></div>';
+                }
+            }
+
+            const btnNewTab = document.getElementById('btn-open-new-tab');
+            if (btnNewTab) btnNewTab.classList.add('hidden');
+        }
+
+        async function generateClientSidePreview(files) {
+            let cssContent = '';
+            Object.keys(files).forEach(path => {
+                if (path.endsWith('.css')) {
+                    cssContent += `\n/* ${path} */\n${files[path].content}`;
+                }
+            });
+
+            const modules = {};
+
+            // Helper to normalize paths
+            const getFile = (path) => {
+                const cleanPath = path.replace('./', '').replace('/', '');
+                if (files[cleanPath]) return files[cleanPath];
+                if (files[`src/${cleanPath}`]) return files[`src/${cleanPath}`];
+                const found = Object.keys(files).find(k => k.endsWith(cleanPath));
+                if (found) return files[found];
+                return null;
+            };
+
+            for (const path of Object.keys(files)) {
+                if (path.endsWith('.js') || path.endsWith('.jsx')) {
+                    const content = files[path].content;
+                    modules[path] = content;
+                }
+            }
+
+            // ENTRY POINT DETECTION STRATEGY
+            // 1. Look for standard Vite entry points (main.jsx, index.jsx) in src/
+            // 2. Fallback to App.jsx if no entry point found (legacy mode)
+            let entryCode = '';
+            let isEntryPoint = false;
+
+            const possibleEntries = ['src/main.jsx', 'src/index.jsx', 'src/main.js', 'src/index.js'];
+            for (const entry of possibleEntries) {
+                if (files[entry]) {
+                    entryCode = files[entry].content;
+                    isEntryPoint = true;
+                    console.log(`[Preview] Found entry point: ${entry}`);
+                    break;
+                }
+            }
+
+            // Fallback: Try to find App.jsx and manually mount it
+            if (!entryCode) {
+                console.warn("[Preview] No standard entry point found. Falling back to App.jsx discovery.");
+                const appFiles = ['App.jsx', 'src/App.jsx', 'App.js', 'src/App.js'];
+                for (const entry of appFiles) {
+                    if (files[entry]) {
+                        // Create a synthetic entry point that mounts App
+                        entryCode = `
+                            import App from './${entry}';
+                            const root = ReactDOM.createRoot(document.getElementById('root'));
+                            root.render(<App />);
+                        `;
+                        isEntryPoint = false; // It's a synthetic entry
+                        break;
+                    }
+                }
+            }
+
+            if (!entryCode) {
+                entryCode = 'console.error("No entry point (main.jsx/index.jsx) or App.jsx found.");';
+                // Try finding ANY component to render? No, that's too risky.
+            }
+
+            // Escape code for injection
+            const safeEntryCode = entryCode
+                .replace(/\\/g, '\\\\')
+                .replace(/`/g, '\\`')
+                .replace(/\$/g, '\\$');
+
+            const safeModules = JSON.stringify(modules).replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
+
+            return `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <script src="https://cdn.tailwindcss.com"><\/script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"><\/script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"><\/script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"><\/script>
+    <script src="https://unpkg.com/react-router-dom@6/dist/umd/react-router-dom.development.js"><\/script>
+    <script src="https://unpkg.com/framer-motion@11/dist/framer-motion.js"><\/script>
+    <script src="https://unpkg.com/lucide@latest"><\/script>
+    <style>${cssContent}</style>
+    <script>
+        window.error_reported = false;
+        window.onerror = function(msg, url, line, col, error) {
+            if (window.error_reported) return;
+            window.error_reported = true;
+            console.error("Preview Crash:", msg);
+
+            // ============================================================
+            // OLD CODE (Pre-VFS): Report error to server for self-healing
+            // VFS: Self-healing disabled. This is a fallback preview only.
+            // ============================================================
+            // fetch('/api/v1/projects/' + "${currentProjectId}" + '/report_error', {
+            //     method: 'POST',
+            //     headers: { 'Content-Type': 'application/json' },
+            //     body: JSON.stringify({ error: msg, stack: error ? error.stack : '', context: "Preview Runtime Crash at line " + line })
+            // }).catch(e => console.log("Failed to report error:", e));
+            // ============================================================
+
+            document.body.innerHTML = '<div style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); color:white; display:flex; flex-direction:column; align-items:center; justify-content:center; font-family:sans-serif; z-index:9999;">' +
+                '<h2 style="color:#ef4444; margin-bottom:10px;">Preview Error</h2>' +
+                '<p style="color:#9ca3af; margin-bottom:20px;">' + msg + '</p>' +
+                '<p style="color:#6b7280; font-size:12px;">This is a simplified fallback preview. For full preview, WebContainers must be enabled.</p>' +
+                '</div>';
+        };
+        window.addEventListener('unhandledrejection', function(event) {
+            window.onerror(event.reason.message || event.reason, null, null, null, event.reason);
+        });
+    <\/script>
+    </head>
+
+    <body>
+        <div id="root"></div>
+        <script type="text/babel" data-presets="react">
+        const { useState, useEffect, useRef, useMemo, useCallback, Suspense, createContext, useContext } = React;
+        const { HashRouter, BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useLocation } = ReactRouterDOM;
+        
+        const lucideProxy = new Proxy({}, {
+            get: (target, prop) => {
+                if (window.lucide && window.lucide[prop]) return window.lucide[prop];
+                return (props) => <span {...props}>[{prop}]</span>;
+            }
+        });
+
+        const modules = JSON.parse(\`${safeModules}\`);
+
+        const require = (path) => {
+            if (path === 'react') return React;
+            if (path === 'react-dom') return ReactDOM;
+            if (path === 'react-dom/client') return ReactDOM; // Shim for modern React
+            if (path === 'react-router-dom') return ReactRouterDOM;
+            if (path === 'framer-motion') return Motion;
+            if (path === 'lucide-react') return lucideProxy;
+            
+            let key = path.replace('./', '').replace('.jsx', '').replace('.js', '');
+            let content = null;
+            for (const k in modules) {
+                if (k.replace('.jsx', '').replace('.js', '').endsWith(key)) {
+                    content = modules[k];
+                    break;
+                }
+            }
+            // For now, simple mock for internal modules if we can't eval them properly in this simple preview
+            if(!content) return { default: () => <div>Imported: {path}</div> };
+            return { default: () => <div>Imported: {path}</div> }; 
+        };
+
+        const rewriteImports = (code) => {
+            if (!code) return '';
+            return code
+                .replace(/import\\s+React\\s+from\\s+['"]react['"];?/g, '')
+                .replace(/import\\s+\\{\\s*([^}]+)\\s*\\}\\s+from\\s+['"]([^'"]+)['"];?/g, (m, imports, path) => {
+                    return 'const { ' + imports + ' } = require(\\'' + path + '\\');';
+                })
+                .replace(/import\\s+([^\\s{}]+)\\s+from\\s+['"]([^'"]+)['"];?/g, (m, name, path) => {
+                    return 'const ' + name + ' = require(\\'' + path + '\\').default || require(\\'' + path + '\\');';
+                });
+        };
+        
+        try {
+            const entryCode = \`${safeEntryCode}\`;
+            const processedCode = rewriteImports(entryCode);
+
+            const script = Babel.transform(processedCode, { 
+                presets: ['react'],
+                filename: 'entry.jsx' // Helps Babel give better error messages
+            }).code;
+            
+            // Execute the entry point
+            eval(script);
+
+        } catch (err) {
+            console.error("Preview Execution Error:", err);
+            window.onerror(err.message, null, null, null, err);
+        }
+
+    <\/script>
+            <\/body>
+                <\/html>
+                    `;
+        }
+
+        async function generateProject() {
+            const input = document.getElementById('user-input');
+            const prompt = input.value.trim();
+            if (!prompt) {
+                console.warn("⚠️ Empty prompt submitted.");
+                return;
+            }
+
+            console.log("📡 Sending prompt:", prompt);
+
+            addMessage('user', prompt);
+            input.value = '';
+            showLoader(true);
+            updateLoaderText("Planner Agent: Designing architecture...");
+
+            try {
+                let url = '/api/v1/generate/';
+
+                console.log("🔗 Connecting to:", url);
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        intent: prompt,
+                        project_id: currentProjectId || null
+                    })
+                });
+
+                if (!response.ok) throw new Error("Generation failed: " + response.statusText);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                const thinkingId = 'thinking-' + Date.now();
+                addThinkingMessage(thinkingId);
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+
+                    let boundary = buffer.indexOf('\n');
+                    while (boundary !== -1) {
+                        const line = buffer.slice(0, boundary).trim();
+                        buffer = buffer.slice(boundary + 1);
+
+                        if (line) {
+                            try {
+                                const chunk = JSON.parse(line);
+                                handleStreamChunk(chunk, thinkingId);
+                            } catch (e) {
+                                console.warn("Failed to parse chunk:", line, e);
+                            }
+                        }
+                        boundary = buffer.indexOf('\n');
+                    }
+                }
+
+            } catch (e) {
+                console.error("❌ Generation Error:", e);
+                addMessage('system', "Error: " + e.message, true);
+            } finally {
+                showLoader(false);
+            }
+        }
+
+        function processGenerationResult(data) {
+            console.log("✅ Project Generated:", data);
+            currentFiles = data.files || {};
+            lastState = data;
+            currentProjectId = data.project_id;
+
+            const updateStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+            document.getElementById('project-stats').classList.remove('hidden');
+            updateStat('stat-framework', data.framework || 'vanilla');
+            updateStat('stat-files', Object.keys(currentFiles).length);
+            updateStat('stat-tokens', (data.total_tokens || 0).toLocaleString());
+            updateStat('active-file-count', Object.keys(currentFiles).length);
+
+            _expandAllFolders(currentFiles);
+            renderFileList(currentFiles);
+            const firstFile = Object.keys(currentFiles)[0];
+            if (firstFile) selectFile(firstFile);
+
+            if (data.assistant_response) {
+                addMessage('assistant', data.assistant_response);
+            } else {
+                addMessage('assistant', "Project generated successfully! Check the explorer or Preview tab.");
+            }
+
+            if (Object.keys(currentFiles).some(p => p.endsWith('.html'))) {
+                switchTab('preview');
+            }
+
+            loadProjectHistory();
+        }
+
+        function handleStreamChunk(chunk, thinkingId) {
+            if (chunk.type === 'status') {
+                updateLoaderText(chunk.content);
+                updateThinkingStatus(thinkingId, chunk.content);
+            } else if (chunk.type === 'reasoning') {
+                appendReasoning(thinkingId, chunk.content);
+            } else if (chunk.type === 'result') {
+                const data = chunk.data;
+                const thinkingMsg = document.getElementById(thinkingId);
+                if (thinkingMsg) thinkingMsg.remove();
+                processGenerationResult(data);
+            } else if (chunk.type === 'chat') {
+                // Handle chat responses (conversational)
+                const thinkingMsg = document.getElementById(thinkingId);
+                if (thinkingMsg) thinkingMsg.remove();
+                addMessage('assistant', chunk.response);
+
+                // ============================================================
+                // NEW CODE / ST memory implementation: Save project_id from chat responses
+                // ============================================================
+                if (chunk.project_id && !currentProjectId) {
+                    currentProjectId = chunk.project_id;
+                    console.log(`[DEBUG] Saved project_id from chat: ${currentProjectId}`);
+                }
+                // ============================================================
+            // ============================================================
+            // NEW CODE (VFS): Handle file and compile_signal events
+            // ============================================================
+            } else if (chunk.type === 'file') {
+                // Store file in IndexedDB via VFS
+                const projectId = chunk.project_id;
+                const path = chunk.path;
+                const content = chunk.content;
+                const agent = chunk.agent || 'unknown';
+
+                // Update in-memory files for immediate UI display
+                if (!currentFiles[path]) {
+                    currentFiles[path] = { content: '', language: path.split('.').pop(), lastEditedBy: agent };
+                }
+                currentFiles[path].content = content;
+                currentFiles[path].lastEditedBy = agent;
+
+                // Update file explorer
+                renderFileList(currentFiles);
+                const fileCountEl = document.getElementById('active-file-count');
+                if (fileCountEl) fileCountEl.textContent = Object.keys(currentFiles).length;
+
+                // Store in IndexedDB via VFS
+                if (vfsCoordinator) {
+                    vfsCoordinator.handleFileEvent(projectId, path, content, agent).catch(e => {
+                        console.warn('[VFS] Failed to store file:', e);
+                    });
+                }
+            } else if (chunk.type === 'compile_signal') {
+                // Trigger WebContainer compilation
+                if (vfsCoordinator) {
+                    vfsCoordinator.handleCompileSignal(chunk.project_id).catch(e => {
+                        console.error('[VFS] Compilation error:', e);
+                    });
+                    // Auto-switch to terminal tab to show build progress
+                    switchTab('terminal');
+                }
+            // ============================================================
+            } else if (chunk.type === 'error') {
+                throw new Error(chunk.content);
+            }
+        }
+
+        function addThinkingMessage(id) {
+            const history = document.getElementById('chat-history');
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = "flex justify-start animate-fade-in";
+            div.innerHTML = `
+                    <div class="bg-indigo-500/5 border border-indigo-500/20 p-4 rounded-xl rounded-tl-none max-w-[90%] shadow-xl">
+                    <div class="flex items-center gap-2 mb-2">
+                        <div class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></div>
+                        <span id="${id}-status" class="text-[10px] uppercase tracking-widest font-bold text-indigo-400">Architect is planning...</span>
+                    </div>
+                    <div id="${id}-reasoning" class="text-xs text-gray-400 italic space-y-2 prose prose-invert max-w-none">
+                        <!-- Reasoning chunks will appear here -->
+                    </div>
+                </div>
+            `;
+            history.appendChild(div);
+            div.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function updateThinkingStatus(id, status) {
+            const el = document.getElementById(`${id}-status`);
+            if (el) el.textContent = status;
+        }
+
+        function appendReasoning(id, content) {
+            const el = document.getElementById(`${id}-reasoning`);
+            if (el) {
+                const p = document.createElement('p');
+                p.className = "animate-slide-up";
+                p.textContent = content;
+                el.appendChild(p);
+                el.scrollTop = el.scrollHeight;
+            }
+        }
+
+        // Build a nested tree from flat file paths
+        function _buildFileTree(files) {
+            const root = {};
+            for (const path of Object.keys(files)) {
+                const parts = path.split('/');
+                let node = root;
+                for (let i = 0; i < parts.length; i++) {
+                    const p = parts[i];
+                    if (i === parts.length - 1) {
+                        // leaf file
+                        node[p] = { __filePath: path };
+                    } else {
+                        if (!node[p] || node[p].__filePath) node[p] = {};
+                        node = node[p];
+                    }
+                }
+            }
+            return root;
+        }
+
+        // Keep track of which folders are expanded
+        const _expandedFolders = new Set();
+
+        // Auto-expand all folders for a set of file paths
+        function _expandAllFolders(files) {
+            for (const path of Object.keys(files)) {
+                const parts = path.split('/');
+                for (let i = 0; i < parts.length - 1; i++) {
+                    _expandedFolders.add(i + ':' + parts[i]);
+                }
+            }
+        }
+
+        function renderFileList(files, activePath = null) {
+            const list = document.getElementById('file-list');
+            list.innerHTML = '';
+            const tree = _buildFileTree(files);
+
+            function renderNode(node, container, depth) {
+                // Sort: folders first, then files, both alphabetical
+                const keys = Object.keys(node).sort((a, b) => {
+                    const aIsDir = !node[a].__filePath;
+                    const bIsDir = !node[b].__filePath;
+                    if (aIsDir && !bIsDir) return -1;
+                    if (!aIsDir && bIsDir) return 1;
+                    return a.localeCompare(b);
+                });
+
+                for (const name of keys) {
+                    const entry = node[name];
+                    if (entry.__filePath) {
+                        // ---- File leaf ----
+                        const filePath = entry.__filePath;
+                        const isActive = filePath === activePath;
+                        const fileEl = document.createElement('div');
+                        fileEl.className = `tree-label ${isActive ? 'active' : 'text-gray-400'}`;
+                        fileEl.style.paddingLeft = (depth * 12 + 8) + 'px';
+                        fileEl.innerHTML = `
+                            <svg class="w-4 h-4 flex-shrink-0 ${isActive ? 'opacity-100' : 'opacity-40'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <span class="truncate">${name}</span>`;
+                        fileEl.onclick = () => selectFile(filePath);
+                        container.appendChild(fileEl);
+                    } else {
+                        // ---- Folder ----
+                        const folderKey = depth + ':' + name;
+                        const isOpen = _expandedFolders.has(folderKey);
+
+                        const folderEl = document.createElement('div');
+                        folderEl.className = `tree-folder ${isOpen ? 'open' : ''}`;
+
+                        const label = document.createElement('div');
+                        label.className = 'tree-label text-gray-300';
+                        label.style.paddingLeft = (depth * 12 + 8) + 'px';
+                        label.innerHTML = `
+                            <svg class="chevron w-3 h-3 flex-shrink-0 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            </svg>
+                            <svg class="w-4 h-4 flex-shrink-0 text-indigo-400 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path>
+                            </svg>
+                            <span class="font-medium">${name}</span>`;
+                        label.onclick = () => {
+                            if (_expandedFolders.has(folderKey)) _expandedFolders.delete(folderKey);
+                            else _expandedFolders.add(folderKey);
+                            renderFileList(files, activePath);
+                        };
+
+                        const children = document.createElement('div');
+                        children.className = 'tree-children';
+                        renderNode(entry, children, depth + 1);
+
+                        folderEl.appendChild(label);
+                        folderEl.appendChild(children);
+                        container.appendChild(folderEl);
+                    }
+                }
+            }
+
+            renderNode(tree, list, 0);
+
+            if (Object.keys(files).length === 0) {
+                list.innerHTML = '<div class="text-gray-600 text-sm italic p-2 text-center mt-10">No files generated yet</div>';
+            }
+        }
+
+        function selectFile(path) {
+            const file = currentFiles[path];
+            document.getElementById('editor-filename').textContent = path;
+            const codeArea = document.getElementById('code-content');
+            let lang = 'javascript';
+            if (path.endsWith('.py')) lang = 'python';
+            if (path.endsWith('.css')) lang = 'css';
+            if (path.endsWith('.html')) lang = 'html';
+            if (path.endsWith('.json')) lang = 'json';
+            codeArea.className = `language-${lang} p-4 text-sm font-mono text-gray-300 leading-relaxed whitespace-pre overflow-visible`;
+            codeArea.textContent = file.content;
+            if (window.Prism) Prism.highlightElement(codeArea);
+
+            // Expand all parent folders of this file
+            const parts = path.split('/');
+            for (let i = 0; i < parts.length - 1; i++) {
+                _expandedFolders.add(i + ':' + parts[i]);
+            }
+
+            renderFileList(currentFiles, path);
+        }
+
+        function addMessage(role, text, isError = false) {
+            const history = document.getElementById('chat-history');
+            const div = document.createElement('div');
+            if (role === 'user') {
+                div.className = "flex justify-end mb-4 animate-slide-left";
+                div.innerHTML = `
+            <div class="bg-indigo-600 text-white px-5 py-3 rounded-2xl rounded-tr-none max-w-[85%] text-sm shadow-[0_10px_25px_-5px_rgba(79,70,229,0.4)] border border-indigo-400/20">
+                ${text}
+            </div>
+            `;
+            } else {
+                div.className = "flex justify-start mb-4 animate-slide-right";
+                const colorClass = isError ? "text-red-400 bg-red-500/10 border-red-500/20" : "text-gray-300 bg-white/5 border-white/10";
+                let renderedContent = text;
+                if (role === 'assistant' && typeof marked !== 'undefined') renderedContent = marked.parse(text);
+                div.innerHTML = `
+            <div class="${colorClass} border px-5 py-3 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-xl markdown-content glass-panel">
+                ${renderedContent}
+            </div>
+                `;
+            }
+            history.appendChild(div);
+            div.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function showLoader(show) {
+            const loader = document.getElementById('loader');
+            if (show) {
+                loader.classList.remove('hidden');
+                setTimeout(() => loader.classList.remove('opacity-0'), 10);
+            } else {
+                loader.classList.add('opacity-0');
+                setTimeout(() => loader.classList.add('hidden'), 300);
+            }
+        }
+
+        function updateLoaderText(text) {
+            const loaderText = document.getElementById('loader-text');
+            if (loaderText) loaderText.textContent = text;
+        }
+
+        // ============================================================
+        // NEW CODE (VFS): Terminal helpers for WebContainer build logs
+        // ============================================================
+        function appendTerminalLine(line) {
+            const terminal = document.getElementById('terminal-content');
+            if (terminal) {
+                terminal.textContent += line + '\n';
+                terminal.scrollTop = terminal.scrollHeight;
+            }
+        }
+
+        function clearTerminal() {
+            const terminal = document.getElementById('terminal-content');
+            if (terminal) terminal.textContent = '';
+            if (vfsCoordinator && vfsCoordinator.webContainerManager) {
+                vfsCoordinator.webContainerManager.clearTerminal();
+            }
+        }
+
+        async function manualCompile() {
+            if (!currentProjectId) {
+                addMessage('system', 'No project loaded. Generate a project first.', true);
+                return;
+            }
+            if (!vfsCoordinator) {
+                addMessage('system', 'VFS not initialized. Check console for errors.', true);
+                return;
+            }
+            if (vfsCoordinator.isCompiling) {
+                addMessage('system', 'Compilation already in progress. Check Terminal tab.', true);
+                return;
+            }
+
+            switchTab('terminal');
+            appendTerminalLine('[manual] Run triggered by user.');
+            try {
+                await vfsCoordinator.handleCompileSignal(currentProjectId);
+            } catch (e) {
+                appendTerminalLine(`[error] ${e.message}`);
+            }
+        }
+        // ============================================================
+    </script>
+</body>
+
+</html>

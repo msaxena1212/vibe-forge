@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beautiful Flowchart — Planner / Assigner Flow</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg-1: #0f172a;
+      --bg-2: #071136;
+      --card: rgba(255,255,255,0.04);
+      --accent: #ff7b7b;
+      --muted: rgba(255,255,255,0.65);
+      --glass: rgba(255,255,255,0.04);
+      --glass-2: rgba(255,255,255,0.02);
+      --glass-border: rgba(255,255,255,0.06);
+      --success: #90EE90;
+      --end: #FFB6C6;
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 600px at 5% 10%, rgba(10,25,65,0.45), transparent),
+                  linear-gradient(180deg, var(--bg-1), var(--bg-2));
+      color: #eaf2ff;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .wrap{
+      max-width:1200px;
+      margin:36px auto;
+      padding:28px;
+      display:grid;
+      grid-template-columns: 1fr 360px;
+      gap:24px;
+      align-items:start;
+    }
+
+    /* Card */
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border: 1px solid var(--glass-border);
+      border-radius:14px;
+      padding:20px;
+      box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      backdrop-filter: blur(6px) saturate(120%);
+      overflow: hidden;
+    }
+
+    header.card-header{
+      display:flex;
+      gap:16px;
+      align-items:center;
+      margin-bottom:12px;
+    }
+    .logo{
+      width:56px;height:56px;border-radius:10px;
+      background: linear-gradient(135deg,var(--accent), #ffb2b2);
+      display:grid;place-items:center;font-weight:800;color:#291016;
+      box-shadow: 0 4px 18px rgba(255,123,123,0.12);
+      font-family: "Inter", sans-serif;
+    }
+    h1{
+      margin:0;
+      font-size:18px;
+      letter-spacing: -0.2px;
+    }
+    p.lead{
+      margin:8px 0 0 0;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    /* Chart area */
+    .chart-area{
+      background: linear-gradient(180deg,var(--glass), rgba(0,0,0,0));
+      border-radius:10px;
+      padding:18px;
+      min-height:560px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      align-items:stretch;
+      justify-content:flex-start;
+    }
+    .chart-toolbar{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:4px;
+    }
+    .controls-left{display:flex;gap:10px;align-items:center;}
+    .controls-right{display:flex;gap:10px;align-items:center;}
+    .btn{
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      border:1px solid var(--glass-border);
+      color:var(--muted);
+      padding:8px 12px;border-radius:8px;
+      font-size:13px;
+      cursor:pointer;
+      display:inline-flex;align-items:center;gap:8px;
+    }
+    .btn.primary{
+      background: linear-gradient(180deg, #ff7b7b, #ff9d9d);
+      color:#2b0b0b;
+      border: none;
+      box-shadow: 0 8px 30px rgba(255,123,123,0.12);
+    }
+    .btn.ghost{
+      background:transparent;border:1px dashed var(--glass-border);color:var(--muted);
+    }
+
+    /* Zoom slider */
+    .zoom{
+      display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;
+    }
+    input[type="range"]{accent-color: #ff7b7b;}
+
+    /* mermaid container */
+    .mermaid-wrapper{
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.002));
+      border-radius:8px;
+      padding:14px;
+      border: 1px solid rgba(255,255,255,0.02);
+      min-height:420px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      overflow:auto;
+    }
+    /* small hint */
+    .hint{font-size:12px;color:var(--muted);margin-top:8px}
+
+    /* sidebar editor */
+    .sidebar{
+      display:flex;flex-direction:column;gap:12px;
+    }
+    .sidebar textarea{
+      width:100%;
+      min-height:420px;
+      resize:vertical;
+      padding:12px;border-radius:10px;
+      border:1px solid var(--glass-border);
+      background: linear-gradient(180deg, rgba(0,0,0,0.2), rgba(255,255,255,0.01));
+      color:#eaf2ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;
+      font-size:13px;
+    }
+    .meta{
+      display:flex;gap:8px;align-items:center;justify-content:space-between;
+      color:var(--muted);font-size:13px;
+    }
+
+    footer.small{
+      color: #bcd3ff; font-size:12px; margin-top:12px; text-align:center;
+    }
+
+    /* responsive */
+    @media (max-width:980px){
+      .wrap{grid-template-columns: 1fr; padding:18px;}
+      .sidebar textarea{min-height:220px;}
+      .chart-area{min-height:380px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header class="card-header">
+        <div class="logo">FC</div>
+        <div>
+          <h1>Planner / Assigner Flow — Visual</h1>
+          <p class="lead">Clean, readable rendering of your Mermaid flowchart. Edit, zoom, export SVG/PNG.</p>
+        </div>
+      </header>
+
+      <section class="chart-area">
+        <div class="chart-toolbar">
+          <div class="controls-left">
+            <button class="btn primary" id="reRender">Apply changes</button>
+            <button class="btn" id="downloadSvg">Download SVG</button>
+            <button class="btn" id="downloadPng">Download PNG</button>
+          </div>
+
+          <div class="controls-right">
+            <div class="zoom">Zoom: <input id="zoomRange" type="range" min="50" max="150" value="100"> <span id="zoomVal">100%</span></div>
+            <button class="btn ghost" id="toggleEditor">Toggle source</button>
+          </div>
+        </div>
+
+        <div class="mermaid-wrapper card" id="chartContainer" aria-live="polite" title="Flowchart visualization">
+          <!-- Mermaid will render here -->
+          <div id="chartInner" style="width:100%;display:flex;justify-content:center;"></div>
+        </div>
+
+        <div class="hint">Tip: use the <strong>Apply changes</strong> button after editing the source. Exported PNG attempts to preserve layout & colors.</div>
+        <footer class="small">Generated with Mermaid — designed for clarity & printing.</footer>
+      </section>
+    </div>
+
+    <aside class="sidebar card" aria-label="Editor and settings">
+      <div class="meta">
+        <div style="font-weight:600">Mermaid Source</div>
+        <div style="font-size:12px;color:var(--muted)">Edit the diagram directly and hit <strong>Apply changes</strong></div>
+      </div>
+
+      <textarea id="editor" spellcheck="false" aria-label="Mermaid diagram source"></textarea>
+
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">
+        <div style="color:var(--muted);font-size:13px">Theme: <strong style="color:var(--muted)">Mermaid default</strong></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="resetBtn">Reset</button>
+          <button class="btn" id="copyBtn">Copy source</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Mermaid JS -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+
+  <script>
+    // Default diagram (from your input). Keep exactly as provided.
+    const defaultDiagram = `flowchart TD
+    Start([Start]) --> Router{Router}
+    
+    Router -->|Plan New Code| Planner[Planner]
+    Router -->|Modify Existing| Editor[Editor]
+    Router -->|Chat Only| Chatter[Chatter]
+    
+    Planner --> Assigner{Assigner}
+    
+    Assigner -->|Backend Work| BackendArch[Backend Architect]
+    Assigner -->|React Work| ReactSpec[React Specialist]
+    Assigner -->|Content Work| Seeker[Seeker]
+    
+    BackendArch -->|Loop Back| Assigner
+    ReactSpec -->|Loop Back| Assigner
+    
+    Seeker --> Copywriter[Copywriter]
+    Copywriter --> FetchImages[Fetch Images]
+    FetchImages --> ImageGen[Image Generator]
+    ImageGen --> Generator[Generator]
+    Generator --> UISpec[UI Specialist]
+    UISpec --> SEOSpec[SEO Specialist]
+    SEOSpec --> Linker[Linker]
+    Linker --> Validator{Validator}
+    
+    Validator -->|Validation Failed| Editor
+    Validator -->|Build Issues| Compiler{Compiler}
+    Validator -->|Runtime Errors| Debugger{Debugger}
+    Validator -->|All Passed| End([End])
+    
+    Compiler -->|Build Failed| Debugger
+    Compiler -->|Escalate Issues| Editor
+    Compiler -->|Next Phase| Compiler
+    Compiler -->|All Passed| End
+    
+    Debugger -->|Build Fix| Compiler
+    Debugger -->|Logic Fix| Linker
+    
+    Editor --> Linker
+    Chatter --> End
+    
+    style Router fill:#ff9999
+    style Assigner fill:#ff9999
+    style Validator fill:#ff9999
+    style Compiler fill:#ff9999
+    style Debugger fill:#ff9999
+    style Start fill:#90EE90
+    style End fill:#FFB6C6`;
+
+    const editor = document.getElementById('editor');
+    const chartInner = document.getElementById('chartInner');
+    const reRender = document.getElementById('reRender');
+    const downloadSvg = document.getElementById('downloadSvg');
+    const downloadPng = document.getElementById('downloadPng');
+    const zoomRange = document.getElementById('zoomRange');
+    const zoomVal = document.getElementById('zoomVal');
+    const toggleEditor = document.getElementById('toggleEditor');
+    const resetBtn = document.getElementById('resetBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const chartContainer = document.getElementById('chartContainer');
+
+    // Initialize mermaid
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      flowchart: {
+        useMaxWidth: true,
+        rankSep: 40,
+        nodeSpacing: 30,
+        rankSpacing: 50
+      }
+    });
+
+    // Put default diagram in editor
+    editor.value = defaultDiagram;
+
+    // render function: replaces inner HTML with a mermaid block and initializes rendering
+    function renderDiagram(source) {
+      // ensure the container is clean
+      chartInner.innerHTML = '';
+      // create a wrapper div for the mermaid element
+      const wrapper = document.createElement('div');
+      wrapper.className = 'mermaid';
+      wrapper.style.maxWidth = '100%';
+      wrapper.style.overflow = 'visible';
+      wrapper.textContent = source;
+
+      chartInner.appendChild(wrapper);
+
+      // mermaid.init to render all .mermaid elements inside chartInner
+      try {
+        mermaid.init(undefined, wrapper);
+      } catch (err) {
+        // if mermaid fails, show the error nicely
+        chartInner.innerHTML = '<pre style="color:#ffcccc;background:#2b0b0b;padding:12px;border-radius:8px;">' + 
+          'Error rendering Mermaid diagram:\\n' + (err && err.message ? err.message : String(err)) + 
+          '</pre>';
+        console.error('Mermaid render error:', err);
+      }
+    }
+
+    // initial render
+    renderDiagram(defaultDiagram);
+
+    // Apply button
+    reRender.addEventListener('click', () => {
+      const src = editor.value.trim();
+      if (!src) return;
+      renderDiagram(src);
+    });
+
+    // Zoom handling
+    function applyZoom(percent){
+      zoomVal.textContent = percent + '%';
+      // find svg within chartInner
+      const svg = chartInner.querySelector('svg');
+      if (!svg) {
+        // apply transform to chartInner fallback
+        chartInner.style.transform = `scale(${percent/100})`;
+        chartInner.style.transformOrigin = 'top left';
+        return;
+      }
+      svg.style.transformOrigin = 'top left';
+      svg.style.transform = `scale(${percent/100})`;
+      // adjust wrapper height so scrolling still works
+      svg.style.display = 'block';
+    }
+
+    zoomRange.addEventListener('input', (e) => {
+      applyZoom(e.target.value);
+    });
+
+    // Export SVG
+    function downloadSVG() {
+      const svg = chartInner.querySelector('svg');
+      if (!svg) {
+        alert('No diagram available to export.');
+        return;
+      }
+      // Clone to preserve original
+      const clone = svg.cloneNode(true);
+      // Inline computed styles for better fidelity (basic)
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(clone);
+      const blob = new Blob([svgString], {type: 'image/svg+xml;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'flowchart.svg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    downloadSvg.addEventListener('click', downloadSVG);
+
+    // Export PNG: convert SVG to image then draw on canvas
+    function downloadPNG() {
+      const svg = chartInner.querySelector('svg');
+      if (!svg) {
+        alert('No diagram available to export.');
+        return;
+      }
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(svg);
+
+      // Add XML prolog & encoding
+      const svgData = '<?xml version="1.0" standalone="no"?>\r\n' + svgString;
+      const svgBlob = new Blob([svgData], {type: 'image/svg+xml;charset=utf-8'});
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      // Important for data loaded from blob to avoid tainting in some browsers
+      img.onload = function() {
+        const canvas = document.createElement('canvas');
+        // match natural SVG size:
+        const width = svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal.width : svg.clientWidth || 1200;
+        const height = svg.viewBox.baseVal && svg.viewBox.baseVal.height ? svg.viewBox.baseVal.height : svg.clientHeight || 800;
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        // Fill background slightly to mimic original
+        ctx.fillStyle = 'rgba(11,19,54,0.0)';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+
+        try {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function(blob) {
+            const link = document.createElement('a');
+            link.download = 'flowchart.png';
+            link.href = URL.createObjectURL(blob);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(link.href);
+          }, 'image/png');
+        } catch (err) {
+          alert('Unable to export PNG: ' + err.message);
+          console.error(err);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = function(e){
+        alert('Failed to load SVG image for PNG conversion.');
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    }
+
+    downloadPng.addEventListener('click', downloadPNG);
+
+    // Toggle editor visibility
+    toggleEditor.addEventListener('click', () => {
+      const aside = document.querySelector('.sidebar');
+      if (aside.style.display === 'none') {
+        aside.style.display = 'flex';
+      } else {
+        aside.style.display = 'none';
+      }
+    });
+
+    // Reset button
+    resetBtn.addEventListener('click', () => {
+      if (!confirm('Reset the editor to the original diagram?')) return;
+      editor.value = defaultDiagram;
+      renderDiagram(defaultDiagram);
+    });
+
+    // Copy source to clipboard
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(editor.value);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(()=> copyBtn.textContent = 'Copy source', 1500);
+      } catch (err) {
+        alert('Copy failed: ' + err.message);
+      }
+    });
+
+    // Keyboard shortcut: Ctrl/Cmd+Enter => Apply
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        reRender.click();
+      }
+    });
+
+    // Make initial zoom apply
+    applyZoom(zoomRange.value);
+
+    // Accessibility note: let screen readers know updates
+    const observer = new MutationObserver(function(){
+      chartContainer.setAttribute('aria-busy', 'false');
+    });
+    observer.observe(chartInner, {childList:true, subtree:true});
+  </script>
+</body>
+</html>
