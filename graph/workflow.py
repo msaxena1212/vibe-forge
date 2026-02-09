@@ -33,7 +33,7 @@ async def run_experience_logger(state: CodebaseState):
     return {"current_step": "complete"}
 from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_deployer
 
-def create_workflow():
+def create_workflow(entry_point: str = "router"):
     workflow = StateGraph(CodebaseState)
 
     # Core Nodes
@@ -61,7 +61,12 @@ def create_workflow():
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Orchestration
-    workflow.set_entry_point("router")
+    # Use the passed entry_point, default to "router"
+    if entry_point not in workflow.nodes:
+        print(f"Warning: Entry point '{entry_point}' not found in nodes. Defaulting to 'router'.")
+        entry_point = "router"
+        
+    workflow.set_entry_point(entry_point)
     
     workflow.add_conditional_edges(
         "router",
@@ -69,7 +74,8 @@ def create_workflow():
         {
             "planner": "planner",
             "editor": "editor",
-            "chatter": "chatter"
+            "chatter": "chatter",
+            "debugger": "debugger" # Added missing edge
         }
     )
 

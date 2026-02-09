@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from apps.api.routes import generate, edit, validate, report, auth
+from apps.api.routes import generate, edit, validate, report, action, chat, debug
 import uvicorn
 import os
 from dotenv import load_dotenv
@@ -22,21 +22,23 @@ app.include_router(generate.router, prefix="/api/v1/generate", tags=["generate"]
 app.include_router(edit.router, prefix="/api/v1/edit", tags=["edit"])
 app.include_router(validate.router, prefix="/api/v1/validate", tags=["validate"])
 app.include_router(report.router, prefix="/api/v1/projects", tags=["report"])
-app.include_router(auth.router, prefix="/api/v1", tags=["auth"])
+app.include_router(action.router, prefix="/api/v1/action", tags=["action"])
+app.include_router(chat.router, prefix="/api/v1/chat", tags=["chat"])
+app.include_router(debug.router, prefix="/api/v1/debug", tags=["debug"])
 
 import mimetypes
 mimetypes.add_type('application/javascript', '.js')
 mimetypes.add_type('application/javascript', '.jsx')
 
-# ROBUST PATH RESOLUTION
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PROJECTS_DIR = os.path.join(BASE_DIR, "frontend", "p")
+FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
+PROJECTS_DIR = os.path.join(FRONTEND_DIR, "p")
 
 if not os.path.exists(PROJECTS_DIR):
     os.makedirs(PROJECTS_DIR, exist_ok=True)
 
-@app.get("/")
-async def root():
+@app.get("/api")
+async def api_root():
     return {
         "name": "Vibe LangGraph API",
         "version": "0.1.0",
@@ -53,7 +55,10 @@ async def root():
 async def health():
     return {"status": "healthy", "service": "vibe-api"}
 
-# Project Serving Logic
+@app.get("/")
+async def root():
+    return FileResponse(os.path.join(FRONTEND_DIR, 'index.html'))
+
 @app.get("/p/{project_id}/{file_path:path}")
 async def serve_project_files(project_id: str, file_path: str):
     project_root = os.path.join(PROJECTS_DIR, project_id)
@@ -82,8 +87,6 @@ async def serve_project_files(project_id: str, file_path: str):
              return FileResponse(root_index)
 
     raise HTTPException(status_code=404, detail="File not found")
-
-from utils.db import init_db
 
 @app.on_event("startup")
 async def on_startup():

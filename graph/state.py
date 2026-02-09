@@ -34,7 +34,7 @@ class CodebaseState(TypedDict):
     model_calls: Annotated[int, operator.add]
     token_usage: Annotated[Dict[str, int], merge_usage] # Granular usage per agent
     project_id: Optional[str]
-    retry_count: Annotated[int, operator.add]
+    retry_count: int
     errors: List[str]
     suggested_actions: List[str]
     attempted_fixes: List[str] # Track attempted fixes to avoid loops

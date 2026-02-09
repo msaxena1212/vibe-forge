@@ -353,5 +353,6 @@ async def run_validator(state: CodebaseState):
         "model_calls": 1,
         "proposed_patches": [], # Clear applied patches
         "project_id": project_id, # Ensure ID is passed back if created
-        "compile_phase": "install" # Reset build phase for fresh compilation
+        "compile_phase": "install", # Reset build phase for fresh compilation
+        "retry_count": 0 # Reset retries for the compilation phase
     }

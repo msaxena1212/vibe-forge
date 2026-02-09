@@ -3,6 +3,7 @@ import subprocess
 import asyncio
 import httpx
 import time
+import re
 from graph.state import CodebaseState
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -49,6 +50,28 @@ async def run_compiler(state: CodebaseState):
 
         log(f"Executing: {cmd} in {cwd}")
         return await asyncio.to_thread(_run)
+
+    # Helper to verify URLs (Shared across phases)
+    async def verify_url(url, timeout=30, expected_text=None, process=None):
+        start_time = time.time()
+        async with httpx.AsyncClient() as client:
+            while time.time() - start_time < timeout:
+                # CHECK IF PROCESS DIED
+                if process and process.poll() is not None:
+                    stdout, stderr = process.communicate()
+                    return False, 0, f"Process died unexpectedly.\nSTDERR: {stderr}\nSTDOUT: {stdout}"
+                
+                try:
+                    resp = await client.get(url, timeout=2.0)
+                    if resp.status_code == 200:
+                        if expected_text and expected_text not in resp.text:
+                            log(f"URL {url} reachable but content mismatch. Retrying...", "warning")
+                        else:
+                            return True, resp.status_code, ""
+                except Exception as e:
+                    pass
+                await asyncio.sleep(2)
+        return False, 0, "Timeout reaching server"
 
     # --- OPTIMIZATION: CONFIG FIXES ---
     async def _auto_fix_config():
@@ -357,26 +380,7 @@ async def run_compiler(state: CodebaseState):
     if compile_phase == "dev_check":
         log("Phase 3: Verify Runtime (Dev Server)...")
         
-        async def verify_url(url, timeout=30, expected_text=None, process=None):
-            start_time = time.time()
-            async with httpx.AsyncClient() as client:
-                while time.time() - start_time < timeout:
-                    # CHECK IF PROCESS DIED
-                    if process and process.poll() is not None:
-                        stdout, stderr = process.communicate()
-                        return False, 0, f"Process died unexpectedly.\nSTDERR: {stderr}\nSTDOUT: {stdout}"
-                    
-                    try:
-                        resp = await client.get(url, timeout=2.0)
-                        if resp.status_code == 200:
-                            if expected_text and expected_text not in resp.text:
-                                log(f"URL {url} reachable but content mismatch. Retrying...", "warning")
-                            else:
-                                return True, resp.status_code, ""
-                    except Exception as e:
-                        pass
-                    await asyncio.sleep(2)
-            return False, 0, "Timeout reaching server"
+        # [MOVED UP] verify_url definition was here
 
         # Start dev server
         try:
