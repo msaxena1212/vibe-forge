@@ -1,0 +1,48 @@
+flowchart TD
+    Start([Start]) --> Router{Router}
+    
+    Router -->|Plan New Code| Planner[Planner]
+    Router -->|Modify Existing| Editor[Editor]
+    Router -->|Chat Only| Chatter[Chatter]
+    
+    Planner --> Assigner{Assigner}
+    
+    Assigner -->|Backend Work| BackendArch[Backend Architect]
+    Assigner -->|React Work| ReactSpec[React Specialist]
+    Assigner -->|Content Work| Seeker[Seeker]
+    
+    BackendArch -->|Loop Back| Assigner
+    ReactSpec -->|Loop Back| Assigner
+    
+    Seeker --> Copywriter[Copywriter]
+    Copywriter --> FetchImages[Fetch Images]
+    FetchImages --> ImageGen[Image Generator]
+    ImageGen --> Generator[Generator]
+    Generator --> UISpec[UI Specialist]
+    UISpec --> SEOSpec[SEO Specialist]
+    SEOSpec --> Linker[Linker]
+    Linker --> Validator{Validator}
+    
+    Validator -->|Validation Failed| Editor
+    Validator -->|Build Issues| Compiler{Compiler}
+    Validator -->|Runtime Errors| Debugger{Debugger}
+    Validator -->|All Passed| End([End])
+    
+    Compiler -->|Build Failed| Debugger
+    Compiler -->|Escalate Issues| Editor
+    Compiler -->|Next Phase| Compiler
+    Compiler -->|All Passed| End
+    
+    Debugger -->|Build Fix| Compiler
+    Debugger -->|Logic Fix| Linker
+    
+    Editor --> Linker
+    Chatter --> End
+    
+    style Router fill:#ff9999
+    style Assigner fill:#ff9999
+    style Validator fill:#ff9999
+    style Compiler fill:#ff9999
+    style Debugger fill:#ff9999
+    style Start fill:#90EE90
+    style End fill:#FFB6C6

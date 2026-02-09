@@ -11,8 +11,8 @@ async def run_react_specialist(state: CodebaseState):
     Implements React/Next.js components.
     """
     llm = get_llm()
-    files = state.get("files") or {}
-    user_intent = state.get("userIntent") or ""
+    files = state.get("files", {})
+    user_intent = state.get("userIntent", "")
     
     # Load prompt
     # Load prompt
@@ -30,8 +30,7 @@ async def run_react_specialist(state: CodebaseState):
         HumanMessage(content=f"User Intent: {user_intent}\n\nCURRENT CODE:\n{code_context}")
     ]
     
-    from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await llm.ainvoke(messages)
     content = response.content
     
     patches_applied = 0
@@ -55,17 +54,22 @@ async def run_react_specialist(state: CodebaseState):
                 "exports": []
             }
             
-            # Update Disk in Project Hub
-            try:
-                project_id = state.get("project_id")
-                if project_id:
-                    full_path = os.path.join("frontend", "p", project_id, path)
-                    os.makedirs(os.path.dirname(full_path), exist_ok=True)
-                    with open(full_path, "w", encoding="utf-8") as f:
-                        f.write(new_content)
-                    print(f"[REACT SPECIALIST] Persisted change to: {path}")
-            except Exception as e:
-                print(f"[FAIL] React Specialist failed to persist {path}: {e}")
+            # ============================================================
+            # OLD CODE (Pre-VFS): Write files to server disk
+            # VFS: No server disk write - files sent to client via SSE.
+            # ============================================================
+            # try:
+            #     project_id = state.get("project_id")
+            #     if project_id:
+            #         full_path = os.path.join("frontend", "p", project_id, path)
+            #         os.makedirs(os.path.dirname(full_path), exist_ok=True)
+            #         with open(full_path, "w", encoding="utf-8") as f:
+            #             f.write(new_content)
+            #         print(f"[REACT SPECIALIST] Persisted change to: {path}")
+            # except Exception as e:
+            #     print(f"[FAIL] React Specialist failed to persist {path}: {e}")
+            # ============================================================
+            print(f"[REACT SPECIALIST] VFS mode - file stored in state: {path}")
                 
             patches_applied += 1
     except Exception as e:
@@ -74,9 +78,9 @@ async def run_react_specialist(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "files": files or {},
+        "files": files,
         "current_step": "react_implementation_complete",
-        "total_tokens": tokens or 0,
-        "token_usage": {"react_specialist": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"react_specialist": tokens},
         "model_calls": 1
     }

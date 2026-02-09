@@ -12,8 +12,13 @@ def route_validator(state: CodebaseState) -> Literal["editor", "debugger", "comp
     current_step = state.get("current_step", "")
     retry_count = state.get("retry_count", 0)
     
-    # Validation failed (or explicitly requested fix)
-    if current_step == "needs_fix" or "fail" in (state.get("diagnostic_report") or "").lower():
+    # ============================================================
+    # MODIFIED (VFS): Only check current_step, not diagnostic_report substring.
+    # The old check `"fail" in diagnostic_report` caused false positives when
+    # the validator returned "validation_complete" with a message containing "fail".
+    # ============================================================
+    # OLD: if current_step == "needs_fix" or "fail" in state.get("diagnostic_report", "").lower():
+    if current_step == "needs_fix":
         if retry_count > 8:
             print("[STOP] Max retries (8) reached. Exiting validation loop to prevent crash.")
             return "end"
@@ -28,12 +33,7 @@ def route_validator(state: CodebaseState) -> Literal["editor", "debugger", "comp
     print("[SUCCESS] Validation passed. Routing to Compiler.")
     return "compiler"
 
-def route_deployer(state: CodebaseState) -> Literal["experience_logger", "end"]:
-    """Final node logic - finishing workflow."""
-    print("[SUCCESS] Deployment complete. Finishing workflow.")
-    return "experience_logger"
-
-def route_compiler(state: CodebaseState) -> Literal["debugger", "editor", "compiler", "deployer", "end"]:
+def route_compiler(state: CodebaseState) -> Literal["debugger", "editor", "compiler", "end"]:
     """
     Handle runtime compilation results with escalation.
     """
@@ -42,8 +42,8 @@ def route_compiler(state: CodebaseState) -> Literal["debugger", "editor", "compi
     compile_phase = state.get("compile_phase", "install")
     
     if current_step == "build_error":
-        if retry_count > 25:
-            print("[STOP] Compilation failed max retries (25). Exiting.")
+        if retry_count > 15:
+            print("[STOP] Compilation failed max retries (15). Exiting.")
             return "end"
             
         if retry_count > 3:
@@ -58,8 +58,8 @@ def route_compiler(state: CodebaseState) -> Literal["debugger", "editor", "compi
         print(f"[LOOP] Phase '{compile_phase}' passed. looping to Compiler for next phase.")
         return "compiler"
 
-    print("[SUCCESS] Runtime compilation passed. Routing to Deployer.")
-    return "deployer"
+    print("[SUCCESS] Runtime compilation passed. Finishing workflow.")
+    return "end"
 
 def route_request(state: CodebaseState) -> Literal["planner", "editor", "chatter"]:
     """
@@ -76,7 +76,7 @@ def route_assignments(state: CodebaseState) -> Literal["backend_architect", "rea
     Decide which specialized agent to trigger based on assignments.
     Supports sequential execution of multiple specialists.
     """
-    assignments = (state.get("plan") or {}).get("assignments") or []
+    assignments = state.get("plan", {}).get("assignments", [])
     files = state.get("files", {})
     
     # Check for Backend

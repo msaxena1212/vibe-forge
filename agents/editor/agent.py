@@ -11,8 +11,8 @@ async def run_editor(state: CodebaseState):
     Modify existing code based on user intent.
     """
     llm = get_llm()
-    user_intent = state.get("userIntent") or ""
-    existing_files = state.get("files") or {}
+    user_intent = state.get("userIntent", "")
+    existing_files = state.get("files", {})
     
     # Load prompt
     # Load prompt
@@ -25,8 +25,8 @@ async def run_editor(state: CodebaseState):
     # Build context for LLM
     file_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in existing_files.items() if isinstance(path, str)])
     
-    history = state.get("messages") or []
-    diagnostic_report = state.get("diagnostic_report") or ""
+    history = state.get("messages", [])
+    diagnostic_report = state.get("diagnostic_report", "")
     
     prompt_intent = f"User Intent: {user_intent}\n\nCURRENT CODEBASE:\n{file_context}"
     
@@ -34,7 +34,7 @@ async def run_editor(state: CodebaseState):
     try:
         from utils.vector_store import VectorStore
         # Assuming run form root, .chroma_db is in root
-        vs = VectorStore()
+        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
         if vs.count() > 0:
             print(f"[Editor] Searching vector store for: {user_intent}")
             results = vs.search(user_intent, n_results=3)
@@ -86,31 +86,14 @@ async def run_editor(state: CodebaseState):
         
         # We only update files that are EXPLICITLY returned by the LLM
         for path, new_content in modified_files.items():
-            if not path or path.lower() == "none" or path.lower() == "undefined":
+            if not path or new_content is None:
+                print(f"[WARN] Skipping malformed patch for {path}")
                 continue
 
             # Standardize Path
-            path = path.replace("\\", "/").strip("/")
-            if path.startswith("./"):
-                path = path[2:]
-            
-            # Root-level preservation logic (Sync with Generator)
-            root_allowlist = [
-                "package.json", "vite.config.js", "tailwind.config.js", "postcss.config.js", 
-                "index.html", ".gitignore", "README.md", ".env", "prisma/schema.prisma",
-                "public/index.html", "tsconfig.json", "jsconfig.json", "eslint.config.js",
-                "server.js", "Dockerfile", "docker-compose.yml"
-            ]
-            
-            is_root_dir = any(path.startswith(d + "/") for d in ["backend", "services", "prisma", "public"])
-            is_root_file = path in root_allowlist or path.startswith(".") or path == "gitignore"
-            
-            if not is_root_dir and not is_root_file and not path.startswith("src/"):
-                print(f"[PATH CORRECTION] Moving {path} to src/{path}")
-                path = f"src/{path}"
-            
+            path = path.replace("\\", "/").strip("./")
             if path == "public/index.html": path = "index.html"
-
+            
             # ESM SAFETY: Enforce export default for config files in type: module projects
             config_files = ["vite.config.js", "tailwind.config.js", "postcss.config.js"]
             if path in config_files:
@@ -126,22 +109,29 @@ async def run_editor(state: CodebaseState):
                 continue
 
             # Allow both updates AND creation of new files
-            if path not in new_files:
-                new_files[path] = {"content": "", "language": "javascript", "lastEditedBy": "editor"}
-            
-            new_files[path]["content"] = new_content
-            new_files[path]["lastEditedBy"] = "editor"
-            # Update Disk in Project Hub
-            try:
-                project_id = state.get("project_id")
-                if project_id:
-                    full_path = os.path.join("frontend", "p", project_id, path)
-                    os.makedirs(os.path.dirname(full_path), exist_ok=True)
-                    with open(full_path, "w", encoding="utf-8") as f:
-                        f.write(new_content)
-                    print(f"[EDITOR] Persisted fix to: {path}")
-            except Exception as e:
-                print(f"[FAIL] Editor failed to persist {path}: {e}")
+            if True: # Was: if path in new_files:
+                if path not in new_files:
+                    new_files[path] = {"content": "", "language": "javascript", "lastEditedBy": "editor"}
+                
+                new_files[path]["content"] = new_content
+                new_files[path]["lastEditedBy"] = "editor"
+                
+                # ============================================================
+                # OLD CODE (Pre-VFS): Write edited files to server disk
+                # VFS: No server disk write - files sent to client via SSE.
+                # ============================================================
+                # try:
+                #     project_id = state.get("project_id")
+                #     if project_id:
+                #         full_path = os.path.join("frontend", "p", project_id, path)
+                #         os.makedirs(os.path.dirname(full_path), exist_ok=True)
+                #         with open(full_path, "w", encoding="utf-8") as f:
+                #             f.write(new_content)
+                #         print(f"[EDITOR] Persisted fix to: {path}")
+                # except Exception as e:
+                #     print(f"[FAIL] Editor failed to persist {path}: {e}")
+                # ============================================================
+                print(f"[EDITOR] VFS mode - file updated in state: {path}")
                 
         reasoning_obj = data.get("reasoning", {})
         if isinstance(reasoning_obj, dict):
@@ -153,8 +143,8 @@ async def run_editor(state: CodebaseState):
             "files": new_files, 
             "current_step": "editing_complete", 
             "reasoning": reasoning_text,
-            "total_tokens": tokens or 0,
-            "token_usage": {"editor": tokens or 0},
+            "total_tokens": tokens,
+            "token_usage": {"editor": tokens},
             "model_calls": 1
         }
     except Exception as e:
@@ -163,7 +153,7 @@ async def run_editor(state: CodebaseState):
             "files": existing_files,
             "current_step": "editing_error", 
             "errors": [str(e)], 
-            "total_tokens": tokens or 0,
-            "token_usage": {"editor": tokens or 0},
+            "total_tokens": tokens,
+            "token_usage": {"editor": tokens},
             "model_calls": 1
         }

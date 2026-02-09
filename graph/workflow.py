@@ -19,21 +19,28 @@ from agents.ui_specialist.agent import run_ui_specialist
 from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
-from agents.deployer.agent import run_deployer
-from utils.experience_logger import log_success_experience
+from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger
 
-async def run_experience_logger(state: CodebaseState):
-    """
-    Final node to log successful experience to Vector DB.
-    """
-    try:
-        await log_success_experience(state)
-    except Exception as e:
-        print(f"[ERROR] Experience logging failed: {e}")
-    return {"current_step": "complete"}
-from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_deployer
+# ============================================================
+# LANGSMITH TRACING INTEGRATION - ADDED
+# ============================================================
+# Import langsmith for optional custom tracing
+# All LangGraph nodes are automatically traced when LANGCHAIN_TRACING_V2=true
+# Use @traceable decorator for custom functions that need explicit tracing
+try:
+    from langsmith import traceable
+    LANGSMITH_AVAILABLE = True
+except ImportError:
+    LANGSMITH_AVAILABLE = False
+    # Define a no-op decorator if langsmith is not installed
+    def traceable(func=None, *, name=None, run_type=None, **kwargs):
+        """No-op decorator when LangSmith is not available"""
+        if func is None:
+            return lambda f: f
+        return func
+# ============================================================
 
-def create_workflow(entry_point: str = "router"):
+def create_workflow():
     workflow = StateGraph(CodebaseState)
 
     # Core Nodes
@@ -53,20 +60,13 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
-    workflow.add_node("deployer", run_deployer)
-    workflow.add_node("experience_logger", run_experience_logger)
     
     # Advanced Capability Nodes
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Orchestration
-    # Use the passed entry_point, default to "router"
-    if entry_point not in workflow.nodes:
-        print(f"Warning: Entry point '{entry_point}' not found in nodes. Defaulting to 'router'.")
-        entry_point = "router"
-        
-    workflow.set_entry_point(entry_point)
+    workflow.set_entry_point("router")
     
     workflow.add_conditional_edges(
         "router",
@@ -74,8 +74,7 @@ def create_workflow(entry_point: str = "router"):
         {
             "planner": "planner",
             "editor": "editor",
-            "chatter": "chatter",
-            "debugger": "debugger" # Added missing edge
+            "chatter": "chatter"
         }
     )
 
@@ -113,7 +112,6 @@ def create_workflow(entry_point: str = "router"):
             "editor": "editor",
             "debugger": "debugger",
             "compiler": "compiler", # Update routing
-            "experience_logger": "experience_logger", # Success -> Log
             "end": END
         }
     )
@@ -126,22 +124,9 @@ def create_workflow(entry_point: str = "router"):
             "debugger": "debugger", # Build failed -> Debug
             "editor": "editor",     # Escalation -> Rewrite
             "compiler": "compiler", # Next Phase
-            "deployer": "deployer", # Everything passed -> Deploy
-            "experience_logger": "experience_logger", # Explicitly allow skip deploy to log
-            "end": END
+            "end": END              # Everything passed -> Done
         }
     )
-
-    workflow.add_conditional_edges(
-        "deployer",
-        route_deployer,
-        {
-            "experience_logger": "experience_logger",
-            "end": END
-        }
-    )
-    
-    workflow.add_edge("experience_logger", END)
     
     # Post-Fix Routing
     workflow.add_conditional_edges(
@@ -156,4 +141,158 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_edge("editor", "linker")
     workflow.add_edge("chatter", END)
 
+    # ============================================================
+    # LANGSMITH AUTOMATIC TRACING - ADDED
+    # ============================================================
+    # When compiled, this workflow is automatically traced by LangSmith
+    # if LANGCHAIN_TRACING_V2=true is set in environment variables.
+    #
+    # View traces at: https://smith.langchain.com/
+    # Each node execution, state transition, and LLM call will be logged.
+    #
+    # Trace hierarchy:
+    # - Workflow Run (top-level)
+    #   ├── router (node)
+    #   ├── planner (node)
+    #   ├── assigner (node)
+    #   ├── ... (all other nodes)
+    #   └── Each agent's LLM calls (nested)
+    # ============================================================
+
+    # ============================================================
+    # OLD CODE: Workflow compiled WITHOUT checkpointing
+    # ============================================================
+    # return workflow.compile()
+    # ============================================================
+
+    # ============================================================
+    # NEW CODE / ST memory implementation: Compile WITHOUT checkpointer
+    # (Checkpointer added dynamically in create_workflow_with_memory)
+    # ============================================================
     return workflow.compile()
+
+# ============================================================
+# NEW CODE / ST memory implementation: Create workflow with checkpointing
+# ============================================================
+async def create_workflow_with_memory():
+    """
+    Create LangGraph workflow WITH PostgreSQL checkpointing enabled.
+
+    This enables:
+    - Automatic state saving after EVERY node execution
+    - Crash recovery (resume from last checkpoint)
+    - Time-travel debugging (inspect state at any step)
+    - Thread-based conversation management
+
+    Usage:
+        workflow = await create_workflow_with_memory()
+        config = {"configurable": {"thread_id": project_id}}
+        async for event in workflow.astream(initial_state, config):
+            # Automatic checkpointing happens here
+            pass
+    """
+    from utils.db import get_checkpointer
+
+    # Get checkpointer instance
+    checkpointer = await get_checkpointer()
+
+    # Create base workflow
+    workflow = StateGraph(CodebaseState)
+
+    # Add all nodes (same as create_workflow)
+    workflow.add_node("router", run_router)
+    workflow.add_node("planner", run_planner)
+    workflow.add_node("assigner", run_assigner)
+    workflow.add_node("seeker", run_seeker)
+    workflow.add_node("copywriter", run_copywriter)
+    workflow.add_node("fetch_images", run_fetch_images)
+    workflow.add_node("image_generator", run_image_generator)
+    workflow.add_node("generator", run_generator)
+    workflow.add_node("linker", run_linker)
+    workflow.add_node("ui_specialist", run_ui_specialist)
+    workflow.add_node("seo_specialist", run_seo_specialist)
+    workflow.add_node("validator", run_validator)
+    workflow.add_node("compiler", run_compiler)
+    workflow.add_node("editor", run_editor)
+    workflow.add_node("debugger", run_debugger)
+    workflow.add_node("chatter", run_chatter)
+    workflow.add_node("backend_architect", run_backend_architect)
+    workflow.add_node("react_specialist", run_react_specialist)
+
+    # Set entry point
+    workflow.set_entry_point("router")
+
+    # Add all edges (same as create_workflow)
+    workflow.add_conditional_edges(
+        "router",
+        route_request,
+        {
+            "planner": "planner",
+            "editor": "editor",
+            "chatter": "chatter"
+        }
+    )
+
+    workflow.add_edge("planner", "assigner")
+
+    workflow.add_conditional_edges(
+        "assigner",
+        route_assignments,
+        {
+            "backend_architect": "backend_architect",
+            "react_specialist": "react_specialist",
+            "seeker": "seeker"
+        }
+    )
+
+    workflow.add_edge("seeker", "copywriter")
+    workflow.add_edge("backend_architect", "assigner")
+    workflow.add_edge("react_specialist", "assigner")
+
+    workflow.add_edge("copywriter", "fetch_images")
+    workflow.add_edge("fetch_images", "image_generator")
+    workflow.add_edge("image_generator", "generator")
+    workflow.add_edge("generator", "ui_specialist")
+    workflow.add_edge("ui_specialist", "seo_specialist")
+    workflow.add_edge("seo_specialist", "linker")
+    workflow.add_edge("linker", "validator")
+
+    workflow.add_conditional_edges(
+        "validator",
+        route_validator,
+        {
+            "editor": "editor",
+            "debugger": "debugger",
+            "compiler": "compiler",
+            "end": END
+        }
+    )
+
+    workflow.add_conditional_edges(
+        "compiler",
+        route_compiler,
+        {
+            "debugger": "debugger",
+            "editor": "editor",
+            "compiler": "compiler",
+            "end": END
+        }
+    )
+
+    workflow.add_conditional_edges(
+        "debugger",
+        route_debugger,
+        {
+            "compiler": "compiler",
+            "linker": "linker"
+        }
+    )
+
+    workflow.add_edge("editor", "linker")
+    workflow.add_edge("chatter", END)
+
+    # ============================================================
+    # KEY DIFFERENCE: Compile WITH checkpointer
+    # ============================================================
+    return workflow.compile(checkpointer=checkpointer)
+# ============================================================

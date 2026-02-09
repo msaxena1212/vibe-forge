@@ -11,8 +11,8 @@ async def run_backend_architect(state: CodebaseState):
     Architects and implements the backend layer.
     """
     llm = get_llm()
-    files = state.get("files") or {}
-    user_intent = state.get("userIntent") or ""
+    files = state.get("files", {})
+    user_intent = state.get("userIntent", "")
     
     # Load prompt
     # Load prompt
@@ -25,18 +25,9 @@ async def run_backend_architect(state: CodebaseState):
     # Build context
     code_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in files.items() if isinstance(path, str)])
     
-    supabase_config = state.get("supabase_config", {})
-    mcp_config = state.get("mcp_config", {})
-    
-    mcp_context = ""
-    if supabase_config:
-        mcp_context += f"\n[SUPABASE CONFIG]: {json.dumps(supabase_config)}"
-    if mcp_config:
-        mcp_context += f"\n[MCP SERVERS AVAILABLE]: {', '.join((mcp_config.get('servers') or {}).keys())}"
-
     messages = [
         SystemMessage(content=prompt),
-        HumanMessage(content=f"User Intent: {user_intent}\n\n{mcp_context}\n\nCURRENT CODE:\n{code_context}")
+        HumanMessage(content=f"User Intent: {user_intent}\n\nCURRENT CODE:\n{code_context}")
     ]
     
     from utils.llm import resilient_call
@@ -60,17 +51,22 @@ async def run_backend_architect(state: CodebaseState):
                 "exports": []
             }
             
-            # Update Disk in Project Hub
-            try:
-                project_id = state.get("project_id")
-                if project_id:
-                    full_path = os.path.join("frontend", "p", project_id, path)
-                    os.makedirs(os.path.dirname(full_path), exist_ok=True)
-                    with open(full_path, "w", encoding="utf-8") as f:
-                        f.write(new_content)
-                    print(f"[BACKEND ARCHITECT] Persisted change to: {path}")
-            except Exception as e:
-                print(f"[FAIL] Backend Architect failed to persist {path}: {e}")
+            # ============================================================
+            # OLD CODE (Pre-VFS): Write files to server disk
+            # VFS: No server disk write - files sent to client via SSE.
+            # ============================================================
+            # try:
+            #     project_id = state.get("project_id")
+            #     if project_id:
+            #         full_path = os.path.join("frontend", "p", project_id, path)
+            #         os.makedirs(os.path.dirname(full_path), exist_ok=True)
+            #         with open(full_path, "w", encoding="utf-8") as f:
+            #             f.write(new_content)
+            #         print(f"[BACKEND ARCHITECT] Persisted change to: {path}")
+            # except Exception as e:
+            #     print(f"[FAIL] Backend Architect failed to persist {path}: {e}")
+            # ============================================================
+            print(f"[BACKEND ARCHITECT] VFS mode - file stored in state: {path}")
                 
             patches_applied += 1
     except Exception as e:
@@ -79,10 +75,10 @@ async def run_backend_architect(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "files": files or {},
+        "files": files,
         "current_step": "backend_complete",
         "diagnostic_report": f"Backend Architect: Added/Updated {patches_applied} files.",
-        "total_tokens": tokens or 0,
-        "token_usage": {"backend_architect": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"backend_architect": tokens},
         "model_calls": 1
     }

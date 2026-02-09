@@ -11,9 +11,9 @@ async def run_ui_specialist(state: CodebaseState):
     Polishes the UI and adds high-fidelity design elements.
     """
     llm = get_llm()
-    files = state.get("files") or {}
-    user_intent = state.get("userIntent") or ""
-    design_tokens = state.get("design_tokens") or {}
+    files = state.get("files", {})
+    user_intent = state.get("userIntent", "")
+    design_tokens = state.get("design_tokens", {})
     
     # Load prompt
     # Load prompt
@@ -51,17 +51,22 @@ async def run_ui_specialist(state: CodebaseState):
                 files[path]["content"] = new_content
                 files[path]["lastEditedBy"] = "ui_specialist"
                 
-                # Update Disk in Project Hub
-                try:
-                    project_id = state.get("project_id")
-                    if project_id:
-                        full_path = os.path.join("frontend", "p", project_id, path)
-                        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-                        with open(full_path, "w", encoding="utf-8") as f:
-                            f.write(new_content)
-                        print(f"[UI SPECIALIST] Persisted change to: {path}")
-                except Exception as e:
-                    print(f"[FAIL] UI Specialist failed to persist {path}: {e}")
+                # ============================================================
+                # OLD CODE (Pre-VFS): Write polished files to server disk
+                # VFS: No server disk write - files sent to client via SSE.
+                # ============================================================
+                # try:
+                #     project_id = state.get("project_id")
+                #     if project_id:
+                #         full_path = os.path.join("frontend", "p", project_id, path)
+                #         os.makedirs(os.path.dirname(full_path), exist_ok=True)
+                #         with open(full_path, "w", encoding="utf-8") as f:
+                #             f.write(new_content)
+                #         print(f"[UI SPECIALIST] Persisted change to: {path}")
+                # except Exception as e:
+                #     print(f"[FAIL] UI Specialist failed to persist {path}: {e}")
+                # ============================================================
+                print(f"[UI SPECIALIST] VFS mode - polish applied in state: {path}")
                 
                 patches_applied += 1
     except Exception as e:
@@ -70,10 +75,10 @@ async def run_ui_specialist(state: CodebaseState):
     tokens = extract_tokens(response)
 
     return {
-        "files": files or {},
+        "files": files,
         "current_step": "ui_polish_complete",
         "diagnostic_report": f"UI Specialist: Applied {patches_applied} visual patches.",
-        "total_tokens": tokens or 0,
-        "token_usage": {"ui_specialist": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"ui_specialist": tokens},
         "model_calls": 1
     }

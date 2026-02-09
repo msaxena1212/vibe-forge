@@ -11,7 +11,7 @@ async def run_seeker(state: CodebaseState):
     Performs research to enrich the project state.
     """
     llm = get_llm()
-    user_intent = state.get("userIntent") or ""
+    user_intent = state.get("userIntent", "")
     
     # Load prompt
     # Load prompt
@@ -40,13 +40,13 @@ async def run_seeker(state: CodebaseState):
     tokens = extract_tokens(response)
 
     # Add findings to state (could be used by Planner or Generator)
-    current_reasoning = state.get("reasoning") or ""
+    current_reasoning = state.get("reasoning", "")
     new_reasoning = current_reasoning + "\n\n### Research Findings:\n" + json.dumps(findings, indent=2)
 
     return {
         "reasoning": new_reasoning,
         "current_step": "research_complete",
-        "total_tokens": tokens or 0,
-        "token_usage": {"seeker": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"seeker": tokens},
         "model_calls": 1
     }

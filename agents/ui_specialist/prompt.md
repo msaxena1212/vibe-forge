@@ -6,12 +6,6 @@ Transform generic functional code into an "Engaging, Creative, and Polished" mas
 
 # DESIGN STANDARDS:
 1. **Global Continuity**: Every change MUST apply a consistent design system across ALL pages. Use `src/index.css` for Tailwind custom utilities (`@layer utilities`) and root variables.
-    - **CRITICAL**: If you modify `src/index.css`, you MUST ALWAYS include the Tailwind directives at the top:
-      ```css
-      @tailwind base;
-      @tailwind components;
-      @tailwind utilities;
-      ```
 2. **SPA Dynamics**: 
     - **Framer Motion**: Use `framer-motion` for ALL transitions and scroll reveals. DO NOT use vanilla Intersection Observer or `DOMContentLoaded`.
     - **React Lifecycle**: Animations must be triggerable via component mounting/state.

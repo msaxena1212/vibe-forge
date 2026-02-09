@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
-from graph.workflow import create_workflow
+from graph.workflow import create_workflow, create_workflow_with_memory  # NEW CODE / ST memory implementation
 from graph.state import CodebaseState
 from langchain_core.messages import HumanMessage
 import json
@@ -15,26 +15,21 @@ class ErrorReport(BaseModel):
     context: Optional[str] = None
     stack: Optional[str] = None
 
+# ============================================================
+# OLD CODE (Pre-VFS): Self-healing triggered by preview crash
+# VFS: Compilation happens in WebContainer (browser-side).
+# The old Babel-based preview fallback always crashes on complex
+# React apps, causing an infinite self-healing loop. Disabled.
+# ============================================================
 @router.post("/{project_id}/report_error")
-async def report_error(project_id: str, report: ErrorReport, background_tasks: BackgroundTasks):
+async def report_error(project_id: str, report: ErrorReport):
     """
-    Endpoint for frontend to report runtime errors (e.g. from the preview iframe).
-    This triggers a 'self-healing' run of the Debugger agent.
+    VFS MODE: Error reporting is acknowledged but self-healing is disabled.
+    Compilation errors are now handled client-side by the WebContainer.
     """
-    print(f"[REPORT] Received error for project {project_id}: {report.error}")
-    
-    from apps.api.deps import get_project_store
-    store = get_project_store()
-    
-    # Load existing project
-    project = await store.get_latest(project_id)
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-        
-    # Trigger self-healing in background to avoid blocking the request
-    background_tasks.add_task(trigger_self_healing, project_id, report, store)
-    
-    return {"status": "received", "action": "self-healing-started"}
+    print(f"[REPORT] Received error for project {project_id}: {report.error} (VFS mode: self-healing disabled)")
+    return {"status": "received", "action": "acknowledged_no_heal"}
+# ============================================================
 
 async def trigger_self_healing(project_id: str, report: ErrorReport, store):
     """
@@ -48,23 +43,45 @@ async def trigger_self_healing(project_id: str, report: ErrorReport, store):
         if not project_data:
             return
 
-        # Prepare state for Debugger
-        # We inject the reported error into the state
+        # ============================================================
+        # NEW CODE / ST memory implementation: Load previous state from checkpoint
+        # ============================================================
+        from utils.db import get_checkpointer
+        from langchain_core.messages import AIMessage
+
+        checkpointer = await get_checkpointer()
+        config_retrieve = {
+            "configurable": {
+                "thread_id": project_id
+            }
+        }
+
+        # Get the latest checkpoint for this thread
+        checkpoint_tuple = await checkpointer.aget_tuple(config_retrieve)
+
         files = project_data.get("files", {})
-        messages = [] # We might need to reconstruct messages if needed, or just append a new one
-        
+        messages = []
+
+        if checkpoint_tuple and checkpoint_tuple.checkpoint:
+            # Extract state from checkpoint
+            checkpoint_state = checkpoint_tuple.checkpoint.get("channel_values", {})
+
+            # Load previous messages from checkpoint (preserve LangChain format)
+            if "messages" in checkpoint_state and checkpoint_state["messages"]:
+                messages = checkpoint_state["messages"][-20:]  # Last 20 messages
+                print(f"[DEBUG] Loaded {len(messages)} messages from checkpoint for error report")
+
+            # Load other state fields from checkpoint
+            if "files" in checkpoint_state:
+                files = checkpoint_state.get("files", {})
+        else:
+            print(f"[DEBUG] No checkpoint found for thread_id: {project_id}, using DB data")
+
         # Add a system/human message representing the error report
         error_msg = f"Runtime Error Report from Preview:\nError: {report.error}\nStack: {report.stack or 'N/A'}\nContext: {report.context or 'N/A'}\n\nPlease fix the code to resolve this runtime crash."
-        
-        # Reconstruct message history for context
-        history = await store.get_chat_messages(project_id)
-        for msg in history:
-            if msg.role == "user":
-                messages.append(HumanMessage(content=msg.content))
-            # Omit assistant messages to save tokens or include them if context is needed.
-            # For debugging, generally we want the latest state + error.
-        
+
         messages.append(HumanMessage(content=f"[TASK_TYPE] debug\n{error_msg}"))
+        # ============================================================
 
         state = CodebaseState(
             files=files,
@@ -118,8 +135,16 @@ async def trigger_self_healing(project_id: str, report: ErrorReport, store):
         # Let's set the router to pick "editor" by hinting "modify" or "fix".
         # or we just manually update file in store? No we want the agent handling.
         
-        workflow = create_workflow()
-        
+        # ============================================================
+        # NEW CODE / ST memory implementation: Use workflow with memory
+        # ============================================================
+        workflow = await create_workflow_with_memory()
+        # ============================================================
+        # OLD CODE: Workflow without checkpointing
+        # ============================================================
+        # workflow = create_workflow()
+        # ============================================================
+
         # Run graph
         # We need to broadcast updates to the frontend via SSE... but this is a background task.
         # The frontend won't see the updates unless we push them to a store that the frontend polls or subscribes to.
@@ -127,15 +152,27 @@ async def trigger_self_healing(project_id: str, report: ErrorReport, store):
         # The "report_error" endpoint just says "accepted".
         # The frontend index.html currently doesn't poll for updates.
         # However, if we save the result to the store, the user can "refresh" or "load history" to see changes.
-        
+
         # Ideally we'd have a websocket or SSE channel for project events.
         # Given limitations, we will just run it and save the result. The user might need to reload or clik "Refresh".
         # AND we add a "Repairing..." notification msg to chat history.
-        
+
         await store.add_chat_message(project_id, "system", f"🚑 Self-Healing Triggered: {report.error}")
-        
+
         final_state = state
-        async for event in workflow.astream(state, config={"recursion_limit": 250}):
+
+        # ============================================================
+        # NEW CODE / ST memory implementation: Add thread_id to config
+        # ============================================================
+        config = {
+            "configurable": {
+                "thread_id": project_id
+            },
+            "recursion_limit": 100
+        }
+        # ============================================================
+
+        async for event in workflow.astream(state, config=config):
             # We can log progress here if we had a logger
             pass
             

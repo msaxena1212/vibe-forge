@@ -24,7 +24,7 @@ async def run_planner(state: CodebaseState):
     with open(prompt_path, "r", encoding="utf-8") as f:
         system_prompt = f.read()
         
-    history_list = state.get("messages") or []
+    history_list = state.get("messages", [])
     history_text = ""
     from langchain_core.messages import BaseMessage
     
@@ -46,32 +46,24 @@ async def run_planner(state: CodebaseState):
     # Limit context
     recent_history = "\n".join(history_text.split('\n')[-30:])
     
-    existing_files = list((state.get("files") or {}).keys())
+    existing_files = list(state.get("files", {}).keys())
     existing_context = f"\n\nEXISTING FILES:\n{', '.join(existing_files)}" if existing_files else ""
     
-    # --- VECTOR SEARCH INTEGRATION (Multi-Collection RAG) ---
+    # --- VECTOR SEARCH INTEGRATION ---
     try:
         from utils.vector_store import VectorStore
-        vs = VectorStore()
-        
-        # 1. Search for successful Blueprints (Experience)
-        print(f"[Planner] Searching experience_index for similar blueprints: {user_intent}")
-        exp_results = vs.search(user_intent, n_results=2, collection_name="experience_index")
-        if exp_results:
-            existing_context += "\n\n### SUCCESSFUL PROJECT BLUEPRINTS (Reference these for architecture):\n"
-            for res in exp_results:
-                existing_context += f"Previous Intent: {res['metadata'].get('intent', 'N/A')}\nBlueprint:\n{res['content']}\n---\n"
-
-        # 2. Search for existing Codebase Context
-        if vs.count(collection_name="codebase_index") > 0:
-            print(f"[Planner] Searching codebase_index for: {user_intent}")
-            results = vs.search(user_intent, n_results=3, collection_name="codebase_index")
+        # Assuming run form root, .chroma_db is in root
+        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
+        if vs.count() > 0:
+            print(f"[Planner] Searching vector store for: {user_intent}")
+            results = vs.search(user_intent, n_results=3)
             if results:
-                context_str = "\n\n### RELEVANT CODEBASE CONTEXT:\n"
+                context_str = "\n\n### RELEVANT ARCHITECTURAL CONTEXT:\n"
                 for res in results:
                     source = res['metadata'].get('source', 'Unknown')
-                    snippet = res['content'][:1500] 
+                    snippet = res['content'][:1500] # Increased limit for planner
                     context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
+                
                 existing_context += context_str
     except Exception as e:
         print(f"[Planner] Vector search skipped or failed: {e}")
@@ -106,16 +98,16 @@ async def run_planner(state: CodebaseState):
         print("[ERROR] Planner failed to generate a valid JSON plan.")
         return {
             "current_step": "planning_error",
-            "total_tokens": tokens or 0,
-            "token_usage": {"planner": tokens or 0}
+            "total_tokens": tokens,
+            "token_usage": {"planner": tokens}
         }
 
     reasoning_obj = plan.get("reasoning", {})
     reasoning_text = f"{reasoning_obj.get('brand_tone', '')}\n\n{reasoning_obj.get('architectural_logic', '')}\n\n{reasoning_obj.get('ux_strategy', '')}"
     
-    images_to_generate = plan.get("images_to_generate") or []
-    assignments = plan.get("assignments") or []
-    files = plan.get("files") or []
+    images_to_generate = plan.get("images_to_generate", [])
+    assignments = plan.get("assignments", [])
+    files = plan.get("files", [])
 
     # MANDATORY STRUCTURAL ENFORCEMENT
     framework = state.get("framework", "react")
@@ -143,7 +135,7 @@ async def run_planner(state: CodebaseState):
     elif framework == "fullstack":
         mandatory_files = {
             "package.json": "Integrated Monorepo configuration",
-            "backend/server.js": "Main Express backend entry point",
+            "services/server.js": "Main Express backend entry point",
             "index.html": "React frontend entry point",
             "src/index.jsx": "React mounting logic",
             "src/App.jsx": "Frontend Router and state shell",
@@ -168,7 +160,7 @@ async def run_planner(state: CodebaseState):
         "mock_data": plan.get("mock_data", {}),
         "images_to_generate": images_to_generate,
         "assignments": assignments,
-        "total_tokens": tokens or 0,
-        "token_usage": {"planner": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"planner": tokens},
         "model_calls": 1
     }

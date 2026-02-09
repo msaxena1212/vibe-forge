@@ -74,3 +74,8 @@ htmlcov/
 # Frontend build
 frontend/dist/
 frontend/node_modules/
+
+
+.chroma_db
+.claude
+.env

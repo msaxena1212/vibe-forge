@@ -1,22 +1,9 @@
 from fastapi import APIRouter
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from graph.workflow import create_workflow # In reality, might need a specific editor workflow
 
 router = APIRouter()
 
-class EditRequest(BaseModel):
-    project_id: str
-    query: str
-
 @router.post("/")
-async def edit_project(request: EditRequest):
-    from apps.api.workflow_runner import stream_generator_wrapper
-    
-    return StreamingResponse(
-        stream_generator_wrapper(
-            intent=request.query,
-            project_id=request.project_id,
-            entry_point="editor"
-        ), 
-        media_type="application/x-ndjson"
-    )
+async def edit_project(project_id: str, instruction: str):
+    # Logic to load project state and invoke editor agent
+    return {"status": "edit_queued", "project_id": project_id}

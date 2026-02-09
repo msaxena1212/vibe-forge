@@ -16,25 +16,17 @@ When the system enters a self-healing loop, your job is to find the *root cause*
     - **Import Repairs**: ALWAYS add explicit extensions (e.g., `.jsx`, `.js`) to broken local imports.
     - **Vite Cleansing**: If `process.env` is found in frontend code, replace it with `import.meta.env.VITE_URL` or a hardcoded fallback.
     - **Component Recovery**: If an import is missing, you are empowered to CREATE the missing component/file or remove the reference if it's redundant.
-    - **SPA Enforcement**: If you find static HTML files (e.g., `about.html`), you MUST return a patch for that path with `new_content: "DELETE_FILE"`. Ensure root `index.html` is the ONLY shell for the frontend.
-    - **BACKEND IMMUNITY (CRITICAL)**: 
-        - DO NOT delete files in the `backend/` or `prisma/` directories under any circumstances. 
-        - These folders are MANDATORY for fullstack projects. 
-        - Even if you think they violate SPA rules, they DO NOT. They are server-side code.
+    - **SPA Enforcement**: If you find static HTML files (e.g., `about.html`), you MUST return a patch for that path with `new_content: "DELETE_FILE"`. Ensure root `index.html` is the ONLY shell.
     - **Relative Paths**: Ensure `index.html` uses absolute paths for scripts (e.g., `/src/index.jsx`). Leading slashes starting from root `/` are MANDATORY for absolute resolution in the preview environment.
     - **One-by-One Focus**: If multiple errors are reported in the diagnostic, focus your patches on fixing the FIRST major structural or compilation error. This ensures a stable, surgical recovery.
 22. **Phased Build Protocol**:
     - If the error is an `npm install` failure, focus EXCLUSIVELY on `package.json`.
-    - If the error is an `npm run build` failure:
-        - **JSX Syntax Error**: If a `.js` file contains JSX, RENAME it to `.jsx`. 
-        - **Vite Config Hygiene**: NEVER add `optimizeDeps`, `esbuildOptions`, or custom plugins (like `load-js-files-as-jsx`) to `vite.config.js`. These are strictly prohibited.
-        - **Import Repairs**: ALWAYS add explicit extensions (e.g., `.jsx`, `.js`) to broken local imports.
+    - If the error is an `npm run build` failure, focus on imports, syntax, and Vite config.
     - If the error is an `npm run dev` failure, focus on runtime logic and component mounting.
 23. **ABSOLUTE BAN**: Remove any `<script src="https://cdn.tailwindcss.com"></script>` from any file.
-    - **Syntax Error Protocol**: 
-        - If the error is a `SyntaxError` (e.g., "Expected '}' but found ':'"), look for mismatched quotes in object keys or dangling commas.
-        - AI often makes mistakes like `key' : 'value'` (single quote outside the key) or `key : 'value'` (missing quote).
-        - Ensure all object keys are properly quoted or valid identifiers.
+24. **DEPENDENCY RECOVERY**: If the Validator or Compiler flags a "missing schema" or "broken postinstall" error (e.g., Prisma), you MUST edit `package.json` to:
+    - Remove the offending `postinstall` script.
+    - Remove the unused/broken dependencies (e.g., `prisma`, `@prisma/client`).
     - This is often better than trying to "fix" the schema if it wasn't intended.
 
 # OUTPUT SCHEMA (Strict JSON):

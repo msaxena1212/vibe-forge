@@ -41,25 +41,7 @@ def check_import_integrity(files: dict) -> list[str]:
             
             if not any(t in paths for t in possible_targets):
                 errors.append(f"MISSING_FILE: Import Failure in {path}. Could not find '{imp}'. Referenced as '{target}' in project state.")
-
-    return errors
                 
-def check_syntax_integrity(files: dict) -> list[str]:
-    errors = []
-    for path, data in files.items():
-        if not path.endswith((".jsx", ".js", ".tsx", ".ts")):
-            continue
-            
-        content = data.get("content", "")
-        # Regex checks removed as they were flagging valid ternary operators and quoted keys.
-        # We rely on the Compiler agent for strict syntax validation.
-
-        # Basic bracket balance (weighted for false positives)
-        if content.count('{') != content.count('}'):
-             errors.append(f"SYNTAX_ERROR: Mismatched curly braces {{}} in {path}.")
-        if content.count('[') != content.count(']'):
-             errors.append(f"SYNTAX_ERROR: Mismatched square brackets [] in {path}.")
-             
     return errors
 
 def check_structural_integrity(files: dict) -> list[str]:
@@ -109,10 +91,6 @@ def check_structural_integrity(files: dict) -> list[str]:
                 if decl in imports:
                     errors.append(f"Duplicate Declaration in {path}: '{decl}' is both imported and declared inline. Remove the import or the inline declaration.")
     
-    # 6. Syntax Integrity Check
-    syntax_errors = check_syntax_integrity(files)
-    errors.extend(syntax_errors)
-
     return errors
 
 async def run_validator(state: CodebaseState):
@@ -122,21 +100,19 @@ async def run_validator(state: CodebaseState):
     Detects syntax errors, missing assets, or design flaws.
     """
     llm = get_llm()
-    files = state.get("files") or {}
-    user_intent = state.get("userIntent") or ""
+    files = state.get("files", {})
+    user_intent = state.get("userIntent", "")
     
     if not files and not state.get("proposed_patches"):
         return {"current_step": "validation_skipped"}
 
     # --- PROCESS PATCHES IF ANY ---
-    proposed_patches = state.get("proposed_patches") or []
+    proposed_patches = state.get("proposed_patches", [])
     files_to_validate = files.copy()
     
     # Simulate patch application for validation context
     for patch in proposed_patches:
         path = patch.get("path")
-        if not path: continue # Skip invalid patches
-        
         content = patch.get("content")
         # If file exists in 'files' and is newer (e.g. from UI specialist), prefer that
         if path in files and files[path].get("lastEditedBy") in ["ui_specialist", "backend_architect", "react_specialist"]:
@@ -148,36 +124,8 @@ async def run_validator(state: CodebaseState):
                 "lastEditedBy": "generator_proposal"
             }
 
-    # --- CONTEXT PRUNING (Optimization) ---
-    # If we have proposed patches, we primarily care about the files involved in those patches
-    # and core architectural files.
-    context_parts = []
-    patched_paths = set(patch.get("path") for patch in proposed_patches)
-    
-    # Files that are ALWAYS critical for context
-    mandatory_context = ["package.json", "vite.config.js", "src/App.jsx", "src/index.jsx", "index.html"]
-    
-    for path, data in files_to_validate.items():
-        if not path: continue
-        
-        should_include = False
-        # 1. Mandatory high-level files
-        if any(m in path for m in mandatory_context):
-            should_include = True
-        
-        # 2. Files being patched
-        if path in patched_paths:
-            should_include = True
-            
-        # 3. New files (generator usually creates new files)
-        if data.get("lastEditedBy") == "generator_proposal":
-            should_include = True
-
-        if should_include:
-            context_parts.append(f"--- FILE: {path} ---\n{data['content']}")
-
-    code_context = "\n".join(context_parts)
-    print(f"[VALIDATOR] Context Pruning: Sending {len(context_parts)}/{len(files_to_validate)} files to LLM.")
+    # Build context for diagnostic from simulated state
+    code_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in files_to_validate.items() if isinstance(path, str) and path])
 
     # --- STRUCTURAL VALIDATION ---
     structural_errors = check_structural_integrity(files_to_validate)
@@ -190,21 +138,32 @@ async def run_validator(state: CodebaseState):
             
         print(f"[VALIDATOR] {error_msg}")
         
-        # PERSIST TO DISK even on failure (The "Truth" must be updated)
+        # ============================================================
+        # OLD CODE (Pre-VFS): Persist to server disk even on failure
+        # VFS: No server disk write needed - files sent to client via SSE.
+        # ============================================================
+        # project_id = state.get("project_id")
+        # if not project_id:
+        #     import uuid
+        #     project_id = str(uuid.uuid4())
+        #
+        # for path, data in files_to_validate.items():
+        #     try:
+        #         local_full_path = os.path.join("frontend", "p", project_id, path)
+        #         os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
+        #         with open(local_full_path, "w", encoding="utf-8") as f:
+        #             f.write(data["content"])
+        #         print(f"[COMMIT-FAILSAFE] {path}")
+        #     except Exception as e:
+        #         print(f"[ERROR] Committing {path} during fail: {e}")
+        # ============================================================
+
+        # VFS: Still need project_id for state tracking
         project_id = state.get("project_id")
         if not project_id:
             import uuid
             project_id = str(uuid.uuid4())
-
-        for path, data in files_to_validate.items():
-            try:
-                local_full_path = os.path.join("frontend", "p", project_id, path)
-                os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
-                with open(local_full_path, "w", encoding="utf-8") as f:
-                    f.write(data["content"])
-                print(f"[COMMIT-FAILSAFE] {path}")
-            except Exception as e:
-                print(f"[ERROR] Committing {path} during fail: {e}")
+        print(f"[VALIDATOR] VFS mode - failsafe files stored in state only")
 
         return {
             "files": files_to_validate, # PRESERVE THE PROGRESS even on structural failure
@@ -255,39 +214,15 @@ async def run_validator(state: CodebaseState):
         print("[ERROR] Validator failed to generate a valid diagnostic report.")
         return {
             "current_step": "validation_complete", # Skip on failure to avoid loops
-            "diagnostic_report": "Diagnosis failed due to parsing error.",
-            "total_tokens": tokens or 0,
-            "token_usage": {"validator": tokens or 0},
+            "diagnostic_report": "Validator skipped: LLM response could not be parsed. Proceeding to compilation.",
+            "total_tokens": tokens,
+            "token_usage": {"validator": tokens},
             "model_calls": 1
         }
 
     if report.get("status") == "fail":
-        diag = report.get("diagnostic_report") or {}
-        technical_issues = diag.get('technical_issues') or []
-        design_flaws = diag.get('design_flaws') or []
-        
-        # --- OPTIMIZATION: SHORT-CIRCUIT MINOR ISSUES ---
-        # If there are NO technical issues and only minor design flaws,
-        # and we have already done at least one retry, let it pass.
-        retry_count = state.get("retry_count", 0)
-        if not technical_issues and design_flaws and retry_count >= 1:
-            print(f"[VALIDATOR] Short-circuiting: Only design flaws remain after {retry_count} retries. Passing.")
-            return {
-                "current_step": "validation_complete",
-                "diagnostic_report": f"Validation Passed (Short-circuited). Design suggestions remaining: {', '.join(design_flaws)}",
-                "total_tokens": tokens,
-                "token_usage": {"validator": tokens},
-                "model_calls": 1,
-                "proposed_patches": [],
-                "project_id": state.get("project_id")
-            }
-
-
-        # Safe join helper
-        def safe_join(lst):
-            return ", ".join([str(x) for x in (lst or []) if x is not None])
-
-        diag_text = f"Audit Failed: {diag.get('summary', 'Issues detected.')}\n- Technical: {safe_join(technical_issues)}\n- Design: {safe_join(design_flaws)}"
+        diag = report.get("diagnostic_report", {})
+        diag_text = f"Audit Failed: {diag.get('summary', 'Issues detected.')}\n- Technical: {', '.join(diag.get('technical_issues', []))}\n- Design: {', '.join(diag.get('design_flaws', []))}"
         fix_instr = report.get("fix_instructions", "Review the diagnostic report and apply surgical patches.")
         
         print(f"DEBUG: Diagnosis FAILED: {diag_text}")
@@ -317,8 +252,6 @@ async def run_validator(state: CodebaseState):
     # Merge proposals into committed files (PREFERRING EXISTING IF NEWER)
     for patch in proposed_patches:
         path = patch.get("path")
-        if not path: continue # Skip invalid patches
-        
         content = patch.get("content")
         
         # If the file already exists in 'files' and has been edited by a specialist,
@@ -335,14 +268,18 @@ async def run_validator(state: CodebaseState):
             "lastEditedBy": "validator_commit"
         }
         
-        # Persist to Disk
-        try:
-            local_full_path = os.path.join("frontend", "p", project_id, path)
-            os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
-            with open(local_full_path, "w", encoding="utf-8") as f:
-                f.write(content)
-        except Exception as e:
-            print(f"[ERROR] Committing {path}: {e}")
+        # ============================================================
+        # OLD CODE (Pre-VFS): Persist committed files to server disk
+        # VFS: No server disk write needed - files sent to client via SSE.
+        # ============================================================
+        # try:
+        #     local_full_path = os.path.join("frontend", "p", project_id, path)
+        #     os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
+        #     with open(local_full_path, "w", encoding="utf-8") as f:
+        #         f.write(content)
+        # except Exception as e:
+        #     print(f"[ERROR] Committing {path}: {e}")
+        # ============================================================
 
     return {
         "files": committed_files,
@@ -353,6 +290,5 @@ async def run_validator(state: CodebaseState):
         "model_calls": 1,
         "proposed_patches": [], # Clear applied patches
         "project_id": project_id, # Ensure ID is passed back if created
-        "compile_phase": "install", # Reset build phase for fresh compilation
-        "retry_count": 0 # Reset retries for the compilation phase
+        "compile_phase": "install" # Reset build phase for fresh compilation
     }

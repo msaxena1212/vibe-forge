@@ -1,3 +1,6 @@
+# ============================================================
+# ORIGINAL IMPLEMENTATION - GOOGLE GEMINI (COMMENTED OUT)
+# ============================================================
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage
 import os
@@ -16,27 +19,82 @@ def get_llm(model_name: str = None, agent_name: str = "planner"):
     if not api_key:
         print("Warning: GOOGLE_API_KEY not found in environment.")
         return None
-        
+
     # Load config if model_name not explicit
     if not model_name:
         try:
             # Robustly resolve path relative to this file
             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             config_path = os.path.join(base_dir, "configs", "models.yaml")
-            
+
             with open(config_path, "r") as f:
                 config = yaml.safe_load(f)
                 model_name = config.get("models", {}).get(agent_name, "models/gemini-1.5-flash")
         except Exception as e:
             print(f"Warning: Could not load models.yaml, defaulting to gemini-1.5-flash. Error: {e}")
-            model_name = "models/gemini-1.5-flash"
+            model_name = "models/gemini-2.5-flash"
 
     return ChatGoogleGenerativeAI(
-        model=model_name, 
+        model=model_name,
         google_api_key=api_key,
         max_retries=10,
         timeout=60
     )
+
+# ============================================================
+# NEW IMPLEMENTATION - GROQ (ACTIVE)
+# ============================================================
+# from langchain_groq import ChatGroq  # CHANGED: New import for Groq
+# from langchain_core.messages import SystemMessage, HumanMessage
+# import os
+# from dotenv import load_dotenv
+
+# load_dotenv()
+
+# import yaml
+
+# def get_llm(model_name: str = None, agent_name: str = "planner"):
+#     """
+#     Factory to get the LLM instance.
+#     Uses Groq (fast inference with open-source models).
+
+#     CHANGED: Switched from Google Gemini to Groq
+#     - API Key: GROQ_API_KEY (instead of GOOGLE_API_KEY)
+#     - Default Model: llama-3.3-70b-versatile (instead of gemini-1.5-flash)
+#     - Package: langchain-groq (instead of langchain-google-genai)
+#     """
+#     # CHANGED: Get GROQ_API_KEY instead of GOOGLE_API_KEY
+#     api_key = os.getenv("GROQ_API_KEY")
+#     if not api_key:
+#         print("Warning: GROQ_API_KEY not found in environment.")
+#         print("Get your API key from: https://console.groq.com/keys")
+#         return None
+
+#     # Load config if model_name not explicit
+#     if not model_name:
+#         try:
+#             # Robustly resolve path relative to this file
+#             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+#             config_path = os.path.join(base_dir, "configs", "models.yaml")
+
+#             with open(config_path, "r") as f:
+#                 config = yaml.safe_load(f)
+#                 # CHANGED: Default model is now llama-3.3-70b-versatile
+#                 model_name = config.get("models", {}).get(agent_name, "llama-3.3-70b-versatile")
+#         except Exception as e:
+#             print(f"Warning: Could not load models.yaml, defaulting to llama-3.3-70b-versatile. Error: {e}")
+#             # CHANGED: Default fallback model
+#             model_name = "llama-3.3-70b-versatile"
+
+#     # CHANGED: Return ChatGroq instance instead of ChatGoogleGenerativeAI
+#     return ChatGroq(
+#         model=model_name,
+#         groq_api_key=api_key,  # CHANGED: groq_api_key parameter
+#         max_retries=10,
+#         timeout=60,
+#         temperature=0,  # ADDED: For deterministic outputs (recommended for code generation)
+#         max_tokens=8192  # ADDED: Control output length
+#     )
 
 async def resilient_call(ainvoke_fn, messages):
     """

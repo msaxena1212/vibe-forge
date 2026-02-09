@@ -34,12 +34,9 @@ class CodebaseState(TypedDict):
     model_calls: Annotated[int, operator.add]
     token_usage: Annotated[Dict[str, int], merge_usage] # Granular usage per agent
     project_id: Optional[str]
-    retry_count: int
+    retry_count: Annotated[int, operator.add]
     errors: List[str]
     suggested_actions: List[str]
     attempted_fixes: List[str] # Track attempted fixes to avoid loops
     proposed_patches: List[Dict[str, Any]] # Structured patches waiting for validation
     compile_phase: Optional[Literal["install", "build", "dev_check", "test", "complete"]] # Track build progress
-    mcp_config: Optional[Dict[str, Any]] # MCP server configurations
-    deployment_url: Optional[str] # GitHub repo URL
-    supabase_config: Optional[Dict[str, Any]] # Supabase project credentials

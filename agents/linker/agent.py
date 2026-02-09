@@ -12,7 +12,7 @@ async def run_linker(state: CodebaseState):
     Ensures 100% connectivity and asset pathing hygiene.
     """
     llm = get_llm()
-    files = state.get("files") or {}
+    files = state.get("files", {})
     
     if not files:
         return {"current_step": "linking_skipped"}
@@ -75,12 +75,18 @@ async def run_linker(state: CodebaseState):
             if new_content == "DELETE_FILE":
                 if path in files:
                     del files[path]
-                    try:
-                        local_full_path = os.path.join(project_hub_path, path)
-                        if os.path.exists(local_full_path):
-                            os.remove(local_full_path)
-                            print(f"[LINKER] Deleted forbidden file: {path}")
-                    except Exception: pass
+                    # ============================================================
+                    # OLD CODE (Pre-VFS): Delete file from server disk
+                    # VFS: No server disk operations - files managed in browser.
+                    # ============================================================
+                    # try:
+                    #     local_full_path = os.path.join(project_hub_path, path)
+                    #     if os.path.exists(local_full_path):
+                    #         os.remove(local_full_path)
+                    #         print(f"[LINKER] Deleted forbidden file: {path}")
+                    # except Exception: pass
+                    # ============================================================
+                    print(f"[LINKER] VFS mode - deleted file from state: {path}")
                 patches_applied += 1
                 continue
 
@@ -104,25 +110,31 @@ async def run_linker(state: CodebaseState):
                     "lastEditedBy": "linker"
                 }
 
-            # Update Disk in Project Hub
-            try:
-                local_full_path = os.path.join(project_hub_path, path)
-                os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
-                with open(local_full_path, "w", encoding="utf-8") as f:
-                    f.write(new_content)
-                patches_applied += 1
-            except Exception as e:
-                print(f"[FAIL] Linker failed to persist {path}: {e}")
+            # ============================================================
+            # OLD CODE (Pre-VFS): Write patched files to server disk
+            # VFS: No server disk write - files sent to client via SSE.
+            # ============================================================
+            # try:
+            #     local_full_path = os.path.join(project_hub_path, path)
+            #     os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
+            #     with open(local_full_path, "w", encoding="utf-8") as f:
+            #         f.write(new_content)
+            #     patches_applied += 1
+            # except Exception as e:
+            #     print(f"[FAIL] Linker failed to persist {path}: {e}")
+            # ============================================================
+            patches_applied += 1
+            print(f"[LINKER] VFS mode - patch applied in state: {path}")
     except Exception as e:
         print(f"[FAIL] Linker failed to parse patches: {e}")
 
     tokens = extract_tokens(response)
     
     return {
-        "files": files or {}, 
+        "files": files, 
         "current_step": "linking_complete" if patches_applied > 0 else "linking_skipped",
         "diagnostic_report": f"Linker Audit: {patches_applied} patches applied.",
-        "total_tokens": tokens or 0,
-        "token_usage": {"linker": tokens or 0},
+        "total_tokens": tokens,
+        "token_usage": {"linker": tokens},
         "model_calls": 1
     }

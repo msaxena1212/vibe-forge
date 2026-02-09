@@ -9,7 +9,7 @@ async def run_image_generator(state: CodebaseState):
     """
     Translates asset requests into cinematic AI prompts and fulfills them to Project Hub.
     """
-    images = state.get("images_to_generate") or []
+    images = state.get("images_to_generate", [])
     if not images:
         return {"current_step": "image_generation_skipped"}
 
@@ -20,9 +20,14 @@ async def run_image_generator(state: CodebaseState):
         project_id = str(uuid.uuid4())
         state["project_id"] = project_id
     
-    # Ensure project-specific assets directory exists
-    project_hub_path = os.path.join("frontend", "p", project_id)
-    os.makedirs(project_hub_path, exist_ok=True)
+    # ============================================================
+    # OLD CODE (Pre-VFS): Create project directory on server disk
+    # VFS: No server disk operations - assets referenced by URL.
+    # ============================================================
+    # project_hub_path = os.path.join("frontend", "p", project_id)
+    # os.makedirs(project_hub_path, exist_ok=True)
+    # ============================================================
+    project_hub_path = None  # VFS mode: no disk path
     
     # Load system prompt
     # Load system prompt
@@ -33,7 +38,7 @@ async def run_image_generator(state: CodebaseState):
         system_prompt = f.read()
 
     updated_images = []
-    design_tokens = state.get("design_tokens") or {}
+    design_tokens = state.get("design_tokens", {})
     
     total_gen_tokens = 0
     total_calls = 0
@@ -97,14 +102,25 @@ async def run_image_generator(state: CodebaseState):
                 critical_fallback = "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop"
                 img_data = requests.get(critical_fallback, timeout=10).content
 
-            # Binary write to isolated path
-            local_full_path = os.path.join(project_hub_path, path)
-            os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
-            
-            with open(local_full_path, "wb") as f:
-                f.write(img_data)
+            # ============================================================
+            # OLD CODE (Pre-VFS): Binary write to server disk
+            # VFS: Images referenced by source URL. No server disk write.
+            # ============================================================
+            # local_full_path = os.path.join(project_hub_path, path)
+            # os.makedirs(os.path.dirname(local_full_path), exist_ok=True)
+            #
+            # with open(local_full_path, "wb") as f:
+            #     f.write(img_data)
+            # ============================================================
+
+            # VFS mode: Store image as base64 data URI in state for client-side use
+            import base64
+            img_b64 = base64.b64encode(img_data).decode('utf-8')
+            img["data_uri"] = f"data:image/png;base64,{img_b64}"
+
             img["status"] = "fulfilled"
             img["local_path"] = f"assets/{os.path.basename(path)}"
+            print(f"[IMAGE GENERATOR] VFS mode - image stored as data URI: {path}")
         except Exception as e:
             print(f"[CRITICAL FAILURE] fulfilling image {path}: {e}")
             img["status"] = "failed"
@@ -112,9 +128,9 @@ async def run_image_generator(state: CodebaseState):
         updated_images.append(img)
         
     return {
-        "images_to_generate": updated_images or [],
+        "images_to_generate": updated_images,
         "current_step": "image_generation_complete",
-        "total_tokens": total_gen_tokens or 0,
-        "token_usage": {"image_generator": total_gen_tokens or 0},
+        "total_tokens": total_gen_tokens,
+        "token_usage": {"image_generator": total_gen_tokens},
         "model_calls": total_calls
     }
