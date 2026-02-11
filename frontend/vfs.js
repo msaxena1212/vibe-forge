@@ -371,26 +371,56 @@ class WebContainerManager {
 
         this.devProcess = await wc.spawn('npm', ['run', 'dev']);
 
-        // Stream stdout to terminal
+        // Stream stdout to terminal AND parse for dev server URL
+        let urlFromOutput = null;
         this.devProcess.output.pipeTo(
             new WritableStream({
-                write: (chunk) => { this._log(chunk); }
+                write: (chunk) => { 
+                    this._log(chunk);
+                    
+                    // Parse terminal output for dev server URL
+                    // Vite outputs: "Local:   http://localhost:5173/"
+                    const match = chunk.match(/Local:\s+(http:\/\/localhost:\d+)/);
+                    if (match) {
+                        urlFromOutput = match[1];
+                        this._log(`Detected dev server URL from output: ${urlFromOutput}`);
+                    }
+                }
             })
         );
 
-        // Wait for server-ready event from WebContainer
+        // Wait for server-ready event OR parse URL from terminal output
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => {
-                this._log('Dev server timed out after 120s.');
-                reject(new Error('Dev server did not start within 120 seconds.'));
-            }, 120000);
+                // If we detected URL from terminal output, use that
+                if (urlFromOutput) {
+                    this._log(`Using URL from terminal output: ${urlFromOutput}`);
+                    this.devServerUrl = urlFromOutput;
+                    resolve(urlFromOutput);
+                } else {
+                    this._log('Dev server timed out after 30s and no URL detected in output.');
+                    reject(new Error('Dev server did not start within 30 seconds.'));
+                }
+            }, 30000); // Reduced from 120s to 30s
 
+            // Also listen for server-ready event (if it fires)
             this._unsubServerReady = wc.on('server-ready', (port, url) => {
                 clearTimeout(timeout);
                 this.devServerUrl = url;
                 this._log(`Dev server ready on port ${port}: ${url}`);
                 resolve(url);
             });
+
+            // Check periodically if we detected URL from output
+            const checkInterval = setInterval(() => {
+                if (urlFromOutput) {
+                    clearTimeout(timeout);
+                    clearInterval(checkInterval);
+                    this.devServerUrl = urlFromOutput;
+                    this._log(`Dev server ready (detected from output): ${urlFromOutput}`);
+                    resolve(urlFromOutput);
+                }
+            }, 1000); // Check every second
         });
     }
 

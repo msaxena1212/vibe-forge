@@ -45,7 +45,7 @@ async def run_linker(state: CodebaseState):
     # High-end linking would involve rewriting imports, but we'll stick to auditing.
     # Parse response
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="linker")
     content = response.content
     patches_applied = 0
     

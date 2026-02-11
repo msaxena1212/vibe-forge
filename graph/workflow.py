@@ -40,7 +40,7 @@ except ImportError:
         return func
 # ============================================================
 
-def create_workflow():
+def create_workflow(entry_point: str = "router"):
     workflow = StateGraph(CodebaseState)
 
     # Core Nodes
@@ -65,8 +65,8 @@ def create_workflow():
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
-    # Orchestration
-    workflow.set_entry_point("router")
+    # Orchestration - Use provided entry point
+    workflow.set_entry_point(entry_point)
     
     workflow.add_conditional_edges(
         "router",

@@ -77,7 +77,7 @@ async def run_planner(state: CodebaseState):
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="planner")
     tokens = extract_tokens(response)
     
     # Parse the response content as JSON robustly
@@ -135,13 +135,16 @@ async def run_planner(state: CodebaseState):
     elif framework == "fullstack":
         mandatory_files = {
             "package.json": "Integrated Monorepo configuration",
+            ".env": "Environment variables for frontend and backend ports",
             "services/server.js": "Main Express backend entry point",
+            "services/supabase.js": "Supabase client initialization and auth helpers",
+            "services/api.js": "Backend API routes and controllers",
             "index.html": "React frontend entry point",
             "src/index.jsx": "React mounting logic",
             "src/App.jsx": "Frontend Router and state shell",
             "src/index.css": "Global Tailwind styles",
-            "src/services/api.js": "Backend communication bridge",
-            ".env": "Environment variables"
+            "src/services/api.js": "Frontend API client for backend communication",
+            "vite.config.js": "Vite configuration with proxy for backend"
         }
 
     for path, desc in mandatory_files.items():

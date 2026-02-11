@@ -68,7 +68,7 @@ async def run_debugger(state: CodebaseState):
     log("Starting debugging session...")
     try:
         from utils.llm import resilient_call
-        response = await resilient_call(llm.ainvoke, messages)
+        response = await resilient_call(llm.ainvoke, messages, agent_name="debugger")
         content = response.content
         tokens = extract_tokens(response)
     except Exception as e:

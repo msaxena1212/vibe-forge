@@ -190,10 +190,21 @@
         }
 
         /* VS Code-style file explorer tree */
-        .tree-folder > .tree-children { display: none; }
-        .tree-folder.open > .tree-children { display: block; }
-        .tree-folder > .tree-label .chevron { transition: transform 0.15s; }
-        .tree-folder.open > .tree-label .chevron { transform: rotate(90deg); }
+        .tree-folder>.tree-children {
+            display: none;
+        }
+
+        .tree-folder.open>.tree-children {
+            display: block;
+        }
+
+        .tree-folder>.tree-label .chevron {
+            transition: transform 0.15s;
+        }
+
+        .tree-folder.open>.tree-label .chevron {
+            transform: rotate(90deg);
+        }
 
         .tree-label {
             display: flex;
@@ -206,9 +217,21 @@
             user-select: none;
             white-space: nowrap;
         }
-        .tree-label:hover { background: rgba(255,255,255,0.05); }
-        .tree-label.active { color: #818cf8; background: rgba(99,102,241,0.1); }
-        .tree-children { padding-left: 12px; border-left: 1px solid rgba(255,255,255,0.05); margin-left: 7px; }
+
+        .tree-label:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .tree-label.active {
+            color: #818cf8;
+            background: rgba(99, 102, 241, 0.1);
+        }
+
+        .tree-children {
+            padding-left: 12px;
+            border-left: 1px solid rgba(255, 255, 255, 0.05);
+            margin-left: 7px;
+        }
     </style>
 </head>
 
@@ -386,8 +409,11 @@
                                     <button onclick="manualCompile()"
                                         class="flex items-center gap-1.5 px-3 py-1 text-[10px] font-bold uppercase tracking-wide rounded-md bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-sm">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z">
+                                            </path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                                         </svg>
                                         Run
                                     </button>
@@ -411,12 +437,16 @@
                         <!-- NEW CODE (VFS): Terminal View for WebContainer build logs -->
                         <!-- ============================================================ -->
                         <div id="view-terminal" class="flex-1 hidden bg-[#0a0a0f] flex flex-col min-h-0">
-                            <div class="h-10 border-b border-white/5 flex items-center px-4 justify-between bg-black/20 flex-shrink-0">
+                            <div
+                                class="h-10 border-b border-white/5 flex items-center px-4 justify-between bg-black/20 flex-shrink-0">
                                 <div class="flex items-center gap-2">
                                     <div id="terminal-status-dot" class="w-2 h-2 rounded-full bg-gray-500"></div>
-                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">WebContainer Terminal</span>
+                                    <span
+                                        class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">WebContainer
+                                        Terminal</span>
                                 </div>
-                                <button onclick="clearTerminal()" class="text-[10px] text-gray-500 hover:text-gray-300 transition-colors">Clear</button>
+                                <button onclick="clearTerminal()"
+                                    class="text-[10px] text-gray-500 hover:text-gray-300 transition-colors">Clear</button>
                             </div>
                             <div class="flex-1 overflow-auto min-h-0 bg-black/50">
                                 <pre id="terminal-content"
@@ -980,26 +1010,72 @@
             addMessage('user', prompt);
             input.value = '';
             showLoader(true);
-            updateLoaderText("Planner Agent: Designing architecture...");
+            updateLoaderText("Analyzing your request...");
 
             try {
-                let url = '/api/v1/generate/';
-
-                console.log("🔗 Connecting to:", url);
-
-                const response = await fetch(url, {
+                // ============================================================
+                // STEP 1: Analyze Intent via /action endpoint
+                // ============================================================
+                console.log("🔍 Step 1: Analyzing intent...");
+                const actionResponse = await fetch('/api/v1/action/', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        intent: prompt,
-                        project_id: currentProjectId || null
+                        query: prompt,
+                        project_id: currentProjectId || null,
+                        files: Object.keys(currentFiles || {})
                     })
                 });
 
-                if (!response.ok) throw new Error("Generation failed: " + response.statusText);
+                if (!actionResponse.ok) {
+                    throw new Error("Intent analysis failed: " + actionResponse.statusText);
+                }
 
+                const actionData = await actionResponse.json();
+                console.log("✅ Intent analyzed:", actionData);
+
+                const { suggested_endpoint, framework, intent } = actionData;
+
+                // ============================================================
+                // STEP 2: Route to suggested endpoint
+                // ============================================================
+                console.log(`🔀 Step 2: Routing to ${suggested_endpoint}...`);
+                updateLoaderText(`Routing to ${suggested_endpoint.split('/').pop()} endpoint...`);
+
+                const response = await fetch(suggested_endpoint + '/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        intent: prompt,
+                        query: prompt,
+                        instruction: prompt,
+                        error: prompt,
+                        project_id: currentProjectId || null,
+                        framework: framework || 'react'
+                    })
+                });
+
+                // Handle safety guard rejections (400 errors)
+                if (response.status === 400) {
+                    const errorData = await response.json();
+                    console.warn("⚠️ Safety guard rejection:", errorData);
+                    addMessage('system',
+                        `${errorData.detail.message}\n\n` +
+                        `Suggested endpoint: ${errorData.detail.suggested_endpoint}\n\n` +
+                        `Hint: ${errorData.detail.hint}`,
+                        true
+                    );
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error("Request failed: " + response.statusText);
+                }
+
+                // ============================================================
+                // STEP 3: Stream response
+                // ============================================================
+                console.log("📥 Step 3: Streaming response...");
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = '';
@@ -1095,9 +1171,9 @@
                     console.log(`[DEBUG] Saved project_id from chat: ${currentProjectId}`);
                 }
                 // ============================================================
-            // ============================================================
-            // NEW CODE (VFS): Handle file and compile_signal events
-            // ============================================================
+                // ============================================================
+                // NEW CODE (VFS): Handle file and compile_signal events
+                // ============================================================
             } else if (chunk.type === 'file') {
                 // Store file in IndexedDB via VFS
                 const projectId = chunk.project_id;
@@ -1132,7 +1208,7 @@
                     // Auto-switch to terminal tab to show build progress
                     switchTab('terminal');
                 }
-            // ============================================================
+                // ============================================================
             } else if (chunk.type === 'error') {
                 throw new Error(chunk.content);
             }

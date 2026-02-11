@@ -64,7 +64,7 @@ async def run_generator(state: CodebaseState):
             
             try:
                 from utils.llm import resilient_call
-                response = await resilient_call(llm.ainvoke, messages)
+                response = await resilient_call(llm.ainvoke, messages, agent_name="generator")
                 tokens = extract_tokens(response)
                 total_gen_tokens += tokens
                 content = response.content
@@ -175,18 +175,57 @@ async def run_generator(state: CodebaseState):
                 print(f"[ERROR] generating {path}: {e}")
 
     # --- SAFETY NET: Ensure logic integrity ---
+    framework = state.get("framework", "react")
+    
+    # Determine dependencies based on framework
+    base_dependencies = {
+        "react": "^18.2.0", 
+        "react-dom": "^18.2.0", 
+        "react-router-dom": "^6.22.0",
+        "framer-motion": "^11.0.0", 
+        "lucide-react": "^0.400.0", 
+        "clsx": "^2.1.0", 
+        "tailwind-merge": "^2.2.0"
+    }
+    
+    base_dev_dependencies = {
+        "vite": "^5.0.0", 
+        "@vitejs/plugin-react": "^4.2.0",
+        "tailwindcss": "^3.4.0", 
+        "postcss": "^8.4.0", 
+        "autoprefixer": "^10.4.0"
+    }
+    
+    base_scripts = {
+        "dev": "vite", 
+        "build": "vite build", 
+        "preview": "vite preview"
+    }
+    
+    # Add backend dependencies for fullstack
+    if framework == "fullstack":
+        base_dependencies.update({
+            "express": "^4.18.0",
+            "cors": "^2.8.5",
+            "dotenv": "^16.4.0",
+            "@supabase/supabase-js": "^2.39.0"
+        })
+        base_scripts.update({
+            "dev": "concurrently \"vite\" \"node services/server.js\"",
+            "dev:frontend": "vite",
+            "dev:backend": "node services/server.js"
+        })
+        base_dev_dependencies["concurrently"] = "^8.2.0"
+    
     required_files = {
         "package.json": {
             "content": json.dumps({
                 "name": "vibe-project",
                 "version": "1.0.0",
                 "type": "module",
-                "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-                "dependencies": {
-                    "react": "^18.2.0", "react-dom": "^18.2.0", "react-router-dom": "^6.22.0",
-                    "framer-motion": "^11.0.0", "lucide-react": "^0.400.0", "clsx": "^2.1.0", "tailwind-merge": "^2.2.0"
-                },
-                "devDependencies": { "vite": "^5.0.0", "tailwindcss": "^3.4.0", "postcss": "^8.4.0", "autoprefixer": "^10.4.0" }
+                "scripts": base_scripts,
+                "dependencies": base_dependencies,
+                "devDependencies": base_dev_dependencies
             }, indent=2),
             "description": "Safety Net: Standard package.json"
         },
@@ -215,10 +254,32 @@ async def run_generator(state: CodebaseState):
             "description": "Safety Net: Tailwind Config (ESM)"
         },
         "vite.config.js": {
-             "content": "import { defineConfig } from 'vite'\nimport react from '@vitejs/plugin-react'\n\n// https://vitejs.dev/config/\nexport default defineConfig({\n  plugins: [react()],\n  base: './',\n  build: {\n    outDir: 'dist',\n  },\n  server: {\n    host: true,\n    strictPort: true,\n  }\n})",
+             "content": "import { defineConfig } from 'vite'\\nimport react from '@vitejs/plugin-react'\\n\\n// https://vitejs.dev/config/\\nexport default defineConfig({\\n  plugins: [react()],\\n  base: './',\\n  build: {\\n    outDir: 'dist',\\n  },\\n  server: {\\n    host: true,\\n    strictPort: true,\\n    port: 5173,\\n    proxy: framework == 'fullstack' ? {\\n      '/api': {\\n        target: 'http://localhost:3000',\\n        changeOrigin: true\\n      }\\n    } : undefined\\n  }\\n})",
              "description": "Safety Net: Vite Config (ESM)"
         }
     }
+    
+    # Add .env for fullstack apps
+    if framework == "fullstack":
+        required_files[".env"] = {
+            "content": """# Frontend Configuration
+VITE_PORT=5173
+VITE_API_URL=http://localhost:3000/api
+
+# Backend Configuration  
+PORT=3000
+NODE_ENV=development
+
+# Supabase Configuration
+SUPABASE_URL=your_supabase_project_url
+SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+
+# Database (Optional - if using Supabase Postgres directly)
+DATABASE_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
+""",
+            "description": "Safety Net: Environment variables for fullstack app"
+        }
 
     for path, data in required_files.items():
         if not any(p == path for p in generated_files.keys()):

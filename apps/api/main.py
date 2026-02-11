@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from apps.api.routes import generate, edit, validate, report
+from apps.api.routes import generate, edit, validate, report, action, chat, debug
 import uvicorn
 import os
 import sys
@@ -18,29 +18,30 @@ if sys.platform == 'win32':
 # ============================================================
 # LANGSMITH TRACING INTEGRATION - ADDED
 # ============================================================
-# Enable LangSmith tracing for observability and debugging
-# Documentation: https://docs.smith.lang.chat/observability/how_to_guides/tracing/trace_with_langgraph
-from dotenv import load_dotenv
-load_dotenv()
+import os
+from langsmith import Client
 
-# Configure LangSmith environment variables
-# These enable automatic tracing of all LangChain/LangGraph operations
-langsmith_api_key = os.getenv("LANGSMITH_API_KEY")
-if langsmith_api_key:
-    os.environ["LANGCHAIN_TRACING_V2"] = "true"  # ADDED: Enable tracing
-    os.environ["LANGCHAIN_API_KEY"] = langsmith_api_key  # ADDED: Set API key
-    os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGCHAIN_PROJECT", "vibe-langgraph-platform")  # ADDED: Set project name
-    os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"  # ADDED: LangSmith endpoint
-    print("✅ LangSmith tracing enabled for project: vibe-langgraph-platform")
+# Check if LangSmith API key is set
+if os.getenv("LANGSMITH_API_KEY"):
+    try:
+        client = Client()
+        # Set environment variables for tracing
+        os.environ["LANGCHAIN_TRACING_V2"] = "true"
+        os.environ["LANGCHAIN_PROJECT"] = "vibe-langgraph-platform"
+        print("✅ LangSmith tracing enabled for project: vibe-langgraph-platform")
+    except Exception as e:
+        print(f"⚠️ LangSmith client initialization failed: {e}")
 else:
-    print("⚠️  LangSmith API key not found. Tracing disabled.")
-    print("   To enable tracing, add LANGSMITH_API_KEY to your .env file")
-    print("   Get your key from: https://smith.langchain.com/settings")
+    print("⚠️ LANGSMITH_API_KEY not set. Tracing disabled.")
 # ============================================================
 
-app = FastAPI(title="Vibe LangGraph API", version="0.1.0")
+app = FastAPI(title="Vibe LangGraph API", version="3.0")
 
+# ============================================================
+# CORS MIDDLEWARE - ADDED
+# ============================================================
 from fastapi.middleware.cors import CORSMiddleware
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -48,6 +49,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# ============================================================
 
 # ============================================================
 # NEW CODE (VFS): COOP/COEP Headers for WebContainers
@@ -68,8 +70,11 @@ class COOPCOEPMiddleware(BaseHTTPMiddleware):
 app.add_middleware(COOPCOEPMiddleware)
 # ============================================================
 
+app.include_router(action.router, prefix="/api/v1/action", tags=["action"])
+app.include_router(chat.router, prefix="/api/v1/chat", tags=["chat"])
 app.include_router(generate.router, prefix="/api/v1/generate", tags=["generate"])
 app.include_router(edit.router, prefix="/api/v1/edit", tags=["edit"])
+app.include_router(debug.router, prefix="/api/v1/debug", tags=["debug"])
 app.include_router(validate.router, prefix="/api/v1/validate", tags=["validate"])
 app.include_router(report.router, prefix="/api/v1/projects", tags=["report"])
 

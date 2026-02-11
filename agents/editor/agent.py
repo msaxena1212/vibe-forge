@@ -63,7 +63,7 @@ async def run_editor(state: CodebaseState):
     
     try:
         from utils.llm import resilient_call
-        response = await resilient_call(llm.ainvoke, messages)
+        response = await resilient_call(llm.ainvoke, messages, agent_name="editor")
     except Exception as e:
         print(f"[WARN] Editor agent encountered an error: {e}")
         print("Skipping editor phase and returning files as-is...")

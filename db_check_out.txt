@@ -1,0 +1,29 @@
+
+--- checkpoint_writes columns ---
+Column: blob, Type: bytea, Nullable: NO
+Column: idx, Type: integer, Nullable: NO
+Column: checkpoint_id, Type: text, Nullable: NO
+Column: task_id, Type: text, Nullable: NO
+Column: channel, Type: text, Nullable: NO
+Column: type, Type: text, Nullable: YES
+Column: thread_id, Type: text, Nullable: NO
+Column: task_path, Type: text, Nullable: NO
+Column: checkpoint_ns, Type: text, Nullable: NO
+
+--- checkpoint_writes constraints ---
+Constraint: checkpoint_writes_pkey, Def: PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, task_path, idx)
+
+--- checkpoints schema ---
+('checkpoint', 'jsonb', 'NO')
+('metadata', 'jsonb', 'NO')
+('checkpoint_id', 'text', 'NO')
+('thread_id', 'text', 'NO')
+('type', 'text', 'YES')
+('parent_checkpoint_id', 'text', 'YES')
+('checkpoint_ns', 'text', 'NO')
+
+--- Table Counts ---
+checkpoints: 47
+checkpoint_writes: 0
+checkpoint_blobs: 114
+project: 465

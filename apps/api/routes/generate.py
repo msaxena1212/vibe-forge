@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from graph.workflow import create_workflow, create_workflow_with_memory  # NEW CODE / ST memory implementation
 from graph.state import CodebaseState
 from langchain_core.messages import HumanMessage, AIMessage
+from apps.api.utils.safety_guard import is_generation_request, get_rejection_message
 import uuid
 import traceback
 import json
@@ -39,16 +40,24 @@ from pydantic import BaseModel
 class GenerateRequest(BaseModel):
     intent: str
     project_id: str | None = None
+    framework: str = "react"
 
 @router.post("/")
 async def generate_project(request: GenerateRequest):
-    """Main API entry point handling different user intents.
-    - Greeting / small talk → chat response
-    - GENERATE → plan, generate, link, validate a new project
-    - MODIFY → load existing plan, fetch files, re‑plan and optimise
-    - EXPLAIN / DEBUG → provide explanations or debugging info
-    - Anything else → fallback chat
     """
+    Generation endpoint for creating new applications.
+    
+    Safety Guard: Rejects obvious non-generation requests (greetings, questions)
+    to prevent resource waste and guide users to the correct endpoint.
+    """
+    # Safety guard: Check if this is a valid generation request
+    is_valid, suggested_endpoint = is_generation_request(request.intent)
+    
+    if not is_valid:
+        error_response = get_rejection_message(request.intent, suggested_endpoint)
+        raise HTTPException(status_code=400, detail=error_response)
+    
+    # Proceed with generation (original logic continues below)
     intent = request.intent
     project_id = request.project_id
     # Optimized Greeting Detection (Strict Match for standalone greetings)

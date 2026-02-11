@@ -96,24 +96,79 @@ def get_llm(model_name: str = None, agent_name: str = "planner"):
 #         max_tokens=8192  # ADDED: Control output length
 #     )
 
-async def resilient_call(ainvoke_fn, messages):
+async def resilient_call(ainvoke_fn, messages, agent_name: str = "unknown"):
     """
-    Wrapper to handle transient LLM connection errors with retries.
+    Enhanced wrapper to handle LLM errors with retries AND model fallback.
+    
+    Fallback chain for token limit errors:
+    1. Primary model (from config)
+    2. models/gemini-2.5-flash (higher token limit)
+    3. models/gemini-2.5-pro (highest token limit)
+    4. models/gemini-2.0-flash-exp (experimental, high limits)
+    5. models/gemini-2.0-flash-lite (lightweight fallback)
     """
     import asyncio
     from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
     import httpx
+    from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
+    
+    def is_token_limit_error(error: Exception) -> bool:
+        """Check if error is due to token limits."""
+        error_str = str(error).lower()
+        return (
+            "exceeds the maximum number of tokens" in error_str or
+            ("token count" in error_str and "exceeds" in error_str) or
+            "invalid_argument" in error_str and "token" in error_str
+        )
     
     @retry(
         stop=stop_after_attempt(5),
         wait=wait_exponential(multiplier=1, min=2, max=10),
-        retry=retry_if_exception_type((httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError, Exception)),
+        retry=retry_if_exception_type((httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError)),
         before_sleep=lambda retry_state: print(f"[RETRY] LLM call failed. Attempt {retry_state.attempt_number}. Retrying in {retry_state.next_action.sleep}s...")
     )
     async def _call():
         return await ainvoke_fn(messages)
     
-    return await _call()
+    # Try primary model first
+    try:
+        return await _call()
+    except Exception as primary_error:
+        # Check if it's a token limit error
+        if is_token_limit_error(primary_error):
+            print(f"[FALLBACK] Token limit exceeded for {agent_name}. Trying fallback models...")
+            
+            # Define fallback models in order of preference
+            fallback_models = [
+                "models/gemini-2.5-flash",      # Higher token limit than 2.0
+                "models/gemini-2.5-pro",        # Highest token limit
+                "models/gemini-2.0-flash-exp",  # Experimental with high limits
+                "models/gemini-2.0-flash-lite"  # Lightweight fallback
+            ]
+            
+            # Try each fallback model
+            for i, fallback_model in enumerate(fallback_models, 1):
+                try:
+                    print(f"[FALLBACK {i}/{len(fallback_models)}] Trying {fallback_model}...")
+                    fallback_llm = get_llm(model_name=fallback_model, agent_name=agent_name)
+                    result = await fallback_llm.ainvoke(messages)
+                    print(f"[FALLBACK SUCCESS] {fallback_model} succeeded!")
+                    return result
+                except Exception as fallback_error:
+                    if is_token_limit_error(fallback_error):
+                        print(f"[FALLBACK {i}/{len(fallback_models)}] {fallback_model} also hit token limit. Trying next...")
+                        continue
+                    else:
+                        print(f"[FALLBACK {i}/{len(fallback_models)}] {fallback_model} failed with different error: {str(fallback_error)[:100]}")
+                        continue
+            
+            # If all fallbacks failed, raise the original error
+            print(f"[FALLBACK FAILED] All fallback models exhausted. Raising original error.")
+            raise primary_error
+        else:
+            # Not a token limit error, raise immediately
+            raise primary_error
+
 
 def extract_tokens(response) -> int:
     """

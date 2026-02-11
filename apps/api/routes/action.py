@@ -16,37 +16,35 @@ class ActionRequest(BaseModel):
 async def analyze_action(request: ActionRequest):
     """
     Analyzes user intent and returns the recommended route/endpoint.
-    Does NOT run the workflow, just the router agent.
+    Runs ONLY the Router agent for fast classification.
+    Does NOT execute the full workflow.
     """
-    # Create a minimal state for the router
-    # We might need to fetch file list if project_id is provided, but for now we trust the client or just pass what we have
-    
-    current_files = {f: "" for f in request.files} # minimal representation
-    
-    state = CodebaseState(
-        files=current_files,
-        userIntent=request.query,
-        messages=[HumanMessage(content=request.query)],
-        # ... other fields default to empty
-        dependencyGraph={},
-        framework="react",
-        reasoning="",
-        design_tokens={},
-        plan_summary="",
-        copy_data={},
-        seo_report={},
-        images_to_generate=[],
-        diagnostic_report="",
-        current_step="start",
-        total_tokens=0,
-        token_usage={},
-        project_id=request.project_id or str(uuid.uuid4()),
-        retry_count=0,
-        errors=[],
-        mcp_config={}
-    )
-
     try:
+        # Create minimal state for router
+        current_files = {f: "" for f in request.files}
+        
+        state = CodebaseState(
+            files=current_files,
+            userIntent=request.query,
+            messages=[HumanMessage(content=request.query)],
+            dependencyGraph={},
+            framework="react",
+            reasoning="",
+            design_tokens={},
+            plan_summary="",
+            copy_data={},
+            seo_report={},
+            images_to_generate=[],
+            diagnostic_report="",
+            current_step="start",
+            total_tokens=0,
+            token_usage={},
+            project_id=request.project_id or str(uuid.uuid4()),
+            retry_count=0,
+            errors=[],
+            mcp_config={}
+        )
+
         # Run the router agent directly
         result = await run_router(state)
         
@@ -56,10 +54,11 @@ async def analyze_action(request: ActionRequest):
         # Map route to endpoint
         endpoint_map = {
             "planner": "/api/v1/generate",
-            "builder": "/api/v1/generate", # Fallback if router returns builder
-            "scanner": "/api/v1/generate", # Fallback
+            "builder": "/api/v1/generate",
+            "scanner": "/api/v1/generate",
             "editor": "/api/v1/edit",
             "debugger": "/api/v1/debug",
+            "validator": "/api/v1/validate",
             "chatter": "/api/v1/chat"
         }
         
@@ -69,7 +68,7 @@ async def analyze_action(request: ActionRequest):
             "intent": route,
             "framework": framework, 
             "suggested_endpoint": suggested_endpoint,
-            "confidence": 0.9 # Placeholder
+            "confidence": 0.9
         }
         
     except Exception as e:
