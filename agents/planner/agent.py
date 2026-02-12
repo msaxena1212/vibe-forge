@@ -51,20 +51,33 @@ async def run_planner(state: CodebaseState):
     
     # --- VECTOR SEARCH INTEGRATION ---
     try:
-        from utils.vector_store import VectorStore
-        # Assuming run form root, .chroma_db is in root
-        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
-        if vs.count() > 0:
-            print(f"[Planner] Searching vector store for: {user_intent}")
-            results = vs.search(user_intent, n_results=3)
+        from utils.vector_store import code_store
+        project_id = state.get("project_id", "")
+        # Search within the current project's code in ChromaDB
+        if project_id and code_store.active and code_store.count(project_id) > 0:
+            print(f"[Planner] Searching project {project_id} code for: {user_intent}")
+            results = code_store.search_project(project_id, user_intent, n_results=3)
             if results:
                 context_str = "\n\n### RELEVANT ARCHITECTURAL CONTEXT:\n"
                 for res in results:
-                    source = res['metadata'].get('source', 'Unknown')
-                    snippet = res['content'][:1500] # Increased limit for planner
+                    source = res['metadata'].get('path', 'Unknown')
+                    snippet = res['content'][:1500]
                     context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
-                
                 existing_context += context_str
+        else:
+            # Fallback: global codebase_index collection (legacy)
+            from utils.vector_store import VectorStore
+            vs = VectorStore(collection_name="codebase_index")
+            if vs.count() > 0:
+                print(f"[Planner] Searching global vector store for: {user_intent}")
+                results = vs.search(user_intent, n_results=3)
+                if results:
+                    context_str = "\n\n### RELEVANT ARCHITECTURAL CONTEXT:\n"
+                    for res in results:
+                        source = res['metadata'].get('source', 'Unknown')
+                        snippet = res['content'][:1500]
+                        context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
+                    existing_context += context_str
     except Exception as e:
         print(f"[Planner] Vector search skipped or failed: {e}")
     # ---------------------------------

@@ -52,22 +52,9 @@ app.add_middleware(
 # ============================================================
 
 # ============================================================
-# NEW CODE (VFS): COOP/COEP Headers for WebContainers
-# WebContainers require SharedArrayBuffer, which needs these
-# cross-origin isolation headers on all responses.
-# ============================================================
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request as StarletteRequest
-from starlette.responses import Response as StarletteResponse
-
-class COOPCOEPMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: StarletteRequest, call_next):
-        response: StarletteResponse = await call_next(request)
-        response.headers["Cross-Origin-Embedder-Policy"] = "credentialless"
-        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-        return response
-
-app.add_middleware(COOPCOEPMiddleware)
+# NOTE: COOP/COEP middleware removed — no longer needed.
+# Sandpack (CodeSandbox) doesn't require cross-origin isolation
+# headers (those were only needed for WebContainers/SharedArrayBuffer).
 # ============================================================
 
 app.include_router(action.router, prefix="/api/v1/action", tags=["action"])
@@ -141,11 +128,16 @@ async def root():
 #     raise HTTPException(status_code=404, detail="File not found")
 # ============================================================
 
-from utils.db import init_db
+from utils.db import init_db, init_checkpointer
 
 @app.on_event("startup")
 async def on_startup():
-    pass
+    await init_db()
+    try:
+        await init_checkpointer()
+        print("[STARTUP] Checkpoint tables verified.")
+    except Exception as e:
+        print(f"[STARTUP] Checkpointer init failed (non-fatal): {e}")
 
 @app.get("/api/v1/projects")
 async def get_projects():
@@ -161,6 +153,17 @@ async def get_projects():
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.get("/api/v1/projects/{project_id}/files")
+async def get_project_files(project_id: str):
+    """Fetch code files from ChromaDB for a given project."""
+    try:
+        from utils.vector_store import code_store
+        files = code_store.load_project_files(project_id)
+        return {"project_id": project_id, "files": files, "count": len(files)}
+    except Exception as e:
+        print(f"[API] Failed to load files for {project_id}: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to load project files: {str(e)}")
+
 @app.get("/api/v1/projects/{project_id}/messages")
 async def get_project_messages(project_id: str):
     from apps.api.deps import get_project_store
@@ -169,4 +172,11 @@ async def get_project_messages(project_id: str):
     return messages
 
 if __name__ == "__main__":
-    uvicorn.run("apps.api.main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run(
+        "apps.api.main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        reload_dirs=["apps", "agents", "graph", "memory", "utils", "configs", "frontend"],
+        reload_excludes=[".venv", "node_modules", "__pycache__", ".chroma_db", "*.pyc"]
+    )

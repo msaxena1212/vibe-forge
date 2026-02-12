@@ -6,7 +6,7 @@ import asyncio
 import os
 import httpx
 from langchain_core.messages import HumanMessage, AIMessage
-from graph.workflow import create_workflow
+from graph.workflow import create_workflow, create_workflow_with_memory
 from graph.state import CodebaseState
 from apps.api.deps import get_project_store
 from utils.formatter import sanitize_state
@@ -40,7 +40,6 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         print(f"DEBUG: Streaming start for intent: {intent.encode('ascii', 'replace').decode()}")
     
     try:
-        workflow = create_workflow(entry_point=entry_point)
         active_project_id = project_id or str(uuid.uuid4())
         store = get_project_store()
 
@@ -69,21 +68,60 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         plan_summary = ""
         design_tokens = {}
 
-        existing_data = await store.get_latest(active_project_id)
-        if existing_data:
-            files = existing_data.get("files", {})
-            dependency_graph = existing_data.get("dependencyGraph", {})
-            framework = existing_data.get("framework", "react")
-            total_tokens = existing_data.get("total_tokens", 0)
-            reasoning = existing_data.get("reasoning", "")
-            plan_summary = existing_data.get("plan_summary", "")
-            design_tokens = existing_data.get("design_tokens", {})
-            history = await store.get_chat_messages(active_project_id)
-            for msg in history:
-                if msg.role == "user":
-                    messages.append(HumanMessage(content=msg.content))
-                elif msg.role == "assistant":
-                    messages.append(AIMessage(content=msg.content))
+        # Load previous state from checkpoint (session memory)
+        use_memory = True
+        try:
+            from utils.db import get_checkpointer
+            checkpointer = await get_checkpointer()
+            config_retrieve = {"configurable": {"thread_id": active_project_id}}
+            checkpoint_tuple = await checkpointer.aget_tuple(config_retrieve)
+
+            if checkpoint_tuple and checkpoint_tuple.checkpoint:
+                checkpoint_state = checkpoint_tuple.checkpoint.get("channel_values", {})
+                if "messages" in checkpoint_state and checkpoint_state["messages"]:
+                    messages = checkpoint_state["messages"][-20:]
+                    print(f"[CHECKPOINT] workflow_runner loaded {len(messages)} messages")
+                if "files" in checkpoint_state:
+                    files = checkpoint_state.get("files", {})
+                if "dependencyGraph" in checkpoint_state:
+                    dependency_graph = checkpoint_state.get("dependencyGraph", {})
+                if "framework" in checkpoint_state:
+                    framework = checkpoint_state.get("framework", "react")
+                if "design_tokens" in checkpoint_state:
+                    design_tokens = checkpoint_state.get("design_tokens", {})
+                if "plan_summary" in checkpoint_state:
+                    plan_summary = checkpoint_state.get("plan_summary", "")
+                if "reasoning" in checkpoint_state:
+                    reasoning = checkpoint_state.get("reasoning", "")
+                if "total_tokens" in checkpoint_state:
+                    total_tokens = checkpoint_state.get("total_tokens", 0)
+            else:
+                print(f"[CHECKPOINT] No checkpoint for {active_project_id}, falling back to DB")
+                use_memory = False
+        except Exception as ckpt_err:
+            print(f"[CHECKPOINT] Checkpoint load failed, falling back to DB: {ckpt_err}")
+            use_memory = False
+
+        # Fallback: load from DB if no checkpoint
+        if not use_memory:
+            existing_data = await store.get_latest(active_project_id)
+            if existing_data:
+                files = existing_data.get("files", {})
+                dependency_graph = existing_data.get("dependencyGraph", {})
+                framework = existing_data.get("framework", "react")
+                total_tokens = existing_data.get("total_tokens", 0)
+                reasoning = existing_data.get("reasoning", "")
+                plan_summary = existing_data.get("plan_summary", "")
+                design_tokens = existing_data.get("design_tokens", {})
+                history = await store.get_chat_messages(active_project_id)
+                for msg in history:
+                    if msg.role == "user":
+                        messages.append(HumanMessage(content=msg.content))
+                    elif msg.role == "assistant":
+                        messages.append(AIMessage(content=msg.content))
+
+        # Append current user message
+        messages.append(HumanMessage(content=intent))
 
         initial_state = CodebaseState(
             files=files,
@@ -91,9 +129,9 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             framework=framework,
             userIntent=intent,
             messages=messages,
-            reasoning=reasoning if existing_data else "",
-            design_tokens=design_tokens if existing_data else {},
-            plan_summary=plan_summary if existing_data else "",
+            reasoning=reasoning if files else "",
+            design_tokens=design_tokens if files else {},
+            plan_summary=plan_summary if files else "",
             copy_data={},
             seo_report={},
             images_to_generate=[],
@@ -103,18 +141,25 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             token_usage={},
             project_id=active_project_id,
             retry_count=0,
-            errors=[],
-            mcp_config=mcp_config
+            errors=[]
         )
 
         await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id)
-        
+
+        # Use workflow with memory (checkpointing)
+        try:
+            workflow = await create_workflow_with_memory()
+        except Exception:
+            print("[CHECKPOINT] create_workflow_with_memory failed, falling back to stateless")
+            workflow = create_workflow(entry_point=entry_point)
+
         # If starting at router, we can yield the classification event if we want
         # But since we might be forcing entry, we just start the flow
         yield json.dumps({"type": "status", "name": entry_point, "content": NODE_NAMES.get(entry_point, "Working..."), "project_id": active_project_id}) + "\n"
 
         final_result = initial_state.copy()
-        async for event in workflow.astream(initial_state, config={"recursion_limit": 250}):
+        config = {"configurable": {"thread_id": active_project_id}, "recursion_limit": 250}
+        async for event in workflow.astream(initial_state, config=config):
             for node_name, update in event.items():
                 if "reasoning" in update and update["reasoning"]:
                     yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"

@@ -133,6 +133,17 @@ async def init_checkpointer():
 _checkpointer = None
 _checkpointer_pool = None
 
+async def reset_checkpointer():
+    """Force-reset the cached checkpointer (call when connection goes stale)."""
+    global _checkpointer, _checkpointer_pool
+    if _checkpointer_pool:
+        try:
+            await _checkpointer_pool.close()
+        except Exception:
+            pass
+    _checkpointer = None
+    _checkpointer_pool = None
+
 async def get_checkpointer():
     """
     Get an AsyncPostgresSaver backed by a connection pool.
@@ -147,7 +158,15 @@ async def get_checkpointer():
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
     if _checkpointer is not None:
-        return _checkpointer
+        # Health check: verify the pool/connection is still alive
+        try:
+            if _checkpointer_pool:
+                async with _checkpointer_pool.connection() as conn:
+                    await conn.execute("SELECT 1")
+            return _checkpointer
+        except Exception as e:
+            print(f"[DB] Checkpointer connection stale ({e}), recreating...")
+            await reset_checkpointer()
 
     try:
         from psycopg_pool import AsyncConnectionPool
