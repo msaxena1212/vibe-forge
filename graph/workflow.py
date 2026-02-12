@@ -19,6 +19,7 @@ from agents.ui_specialist.agent import run_ui_specialist
 from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
+from agents.credentials.agent import run_credentials_agent
 from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger
 
 # ============================================================
@@ -62,6 +63,7 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_node("chatter", run_chatter)
     
     # Advanced Capability Nodes
+    workflow.add_node("credentials_agent", run_credentials_agent)
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
@@ -86,6 +88,7 @@ def create_workflow(entry_point: str = "router"):
         "assigner",
         route_assignments,
         {
+            "credentials_agent": "credentials_agent",
             "backend_architect": "backend_architect",
             "react_specialist": "react_specialist",
             "seeker": "seeker"
@@ -93,6 +96,7 @@ def create_workflow(entry_point: str = "router"):
     )
     
     workflow.add_edge("seeker", "copywriter")
+    workflow.add_edge("credentials_agent", "assigner")
     workflow.add_edge("backend_architect", "assigner")
     workflow.add_edge("react_specialist", "assigner")
     
@@ -216,6 +220,7 @@ async def create_workflow_with_memory():
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
+    workflow.add_node("credentials_agent", run_credentials_agent)
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
@@ -239,6 +244,7 @@ async def create_workflow_with_memory():
         "assigner",
         route_assignments,
         {
+            "credentials_agent": "credentials_agent",
             "backend_architect": "backend_architect",
             "react_specialist": "react_specialist",
             "seeker": "seeker"
@@ -246,6 +252,7 @@ async def create_workflow_with_memory():
     )
 
     workflow.add_edge("seeker", "copywriter")
+    workflow.add_edge("credentials_agent", "assigner")
     workflow.add_edge("backend_architect", "assigner")
     workflow.add_edge("react_specialist", "assigner")
 

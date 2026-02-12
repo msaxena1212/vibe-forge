@@ -134,18 +134,28 @@ async def run_planner(state: CodebaseState):
         }
     elif framework == "fullstack":
         mandatory_files = {
-            "package.json": "Integrated Monorepo configuration",
             ".env": "Environment variables for frontend and backend ports",
-            "services/server.js": "Main Express backend entry point",
-            "services/supabase.js": "Supabase client initialization and auth helpers",
-            "services/api.js": "Backend API routes and controllers",
-            "index.html": "React frontend entry point",
-            "src/index.jsx": "React mounting logic",
-            "src/App.jsx": "Frontend Router and state shell",
-            "src/index.css": "Global Tailwind styles",
-            "src/services/api.js": "Frontend API client for backend communication",
-            "vite.config.js": "Vite configuration with proxy for backend"
+            "package.json": "Integrated Monorepo configuration with concurrently",
+            "backend/server.js": "Main Express backend entry point",
+            "backend/supabase.js": "Supabase client initialization and auth helpers",
+            "backend/api.js": "Backend API routes and controllers",
+            "frontend/index.html": "React frontend entry point",
+            "frontend/vite.config.js": "Vite configuration with proxy",
+            "frontend/src/index.jsx": "React mounting logic",
+            "frontend/src/App.jsx": "Frontend Router and state shell",
+            "frontend/src/index.css": "Global Tailwind styles",
+            "frontend/src/services/api.js": "Frontend API client for backend communication"
         }
+
+    # Assign Credentials Agent if needed (e.g. Supabase mentioned)
+    if "supabase" in user_intent.lower() or "auth" in user_intent.lower():
+        if not any(a.get("agent") == "credentials_agent" for a in assignments):
+            print("[PLANNER] Injecting credentials_agent task for external service setup")
+            assignments.append({
+                "agent": "credentials_agent",
+                "task": "Create required API keys and configure .env for external services",
+                "priority": "high"
+            })
 
     for path, desc in mandatory_files.items():
         if not any(f.get("path") == path for f in files):

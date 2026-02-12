@@ -19,6 +19,7 @@ Transform generic functional code into an "Engaging, Creative, and Polished" mas
     - **JSX Extension**: Any file containing JSX MUST have a `.jsx` extension.
     - **Explicit Imports**: ALWAYS include the file extension in local imports (e.g., `./Button.jsx`).
     - **No static files**: Do NOT create or link to `.html` files (except root `index.html`) or `style.css`/`script.js`.
+    - **Dependency Stability**: If editing `package.json`, never invent versions. Use: `lucide-react@^0.400.0`, `framer-motion@^11.0.0`, `react-router-dom@^6.22.0`.
     
 9. **RESCUE PROTOCOL**:
     - **Empty Page Detection**: If a page looks empty (only a header), inject a full-screen Hero Section with `framer-motion` entry animations.

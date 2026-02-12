@@ -99,7 +99,16 @@ async def run_debugger(state: CodebaseState):
             
             # Standardize Path
             path = path.replace("\\", "/").strip("./")
-            if path == "public/index.html": path = "index.html"
+            
+            p = "frontend/" if state.get("framework") == "fullstack" else ""
+            if p:
+                # If it's a backend file, it should already have backend/ prefix from backend_architect
+                # If it's a frontend file without prefix, add it
+                root_files = [".env", "package.json", ".gitignore", "README.md", "docker-compose.yml", "Dockerfile"]
+                if path not in root_files and not path.startswith("backend/") and not path.startswith("frontend/"):
+                    path = f"frontend/{path}"
+                    
+            if path == f"{p}public/index.html": path = f"{p}index.html"
             
             # Duplicate check
             import hashlib

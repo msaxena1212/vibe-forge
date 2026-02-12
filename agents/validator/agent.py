@@ -44,31 +44,34 @@ def check_import_integrity(files: dict) -> list[str]:
                 
     return errors
 
-def check_structural_integrity(files: dict) -> list[str]:
+def check_structural_integrity(files: dict, framework: str = "react") -> list[str]:
     errors = []
     paths = list(files.keys())
     
     # 1. Critical Files (Senior Engineering Tier)
-    required = ["package.json", "index.html", "src/index.jsx", "src/App.jsx", "src/index.css"]
+    p = "frontend/" if framework == "fullstack" else ""
+    required = ["package.json", ".env", f"{p}index.html", f"{p}src/index.jsx", f"{p}src/App.jsx", f"{p}src/index.css"]
+    
+    if framework == "fullstack":
+        required.extend(["backend/server.js", "backend/api.js", "backend/supabase.js"])
+        
     for req in required:
         if req not in paths:
             errors.append(f"Missing mandatory file: {req}")
     
     # 2. Path Hygiene Check
-    if "index.html" in paths:
-        html_content = files["index.html"].get("content", "")
+    html_path = f"{p}index.html"
+    if html_path in paths:
+        html_content = files[html_path].get("content", "")
         # Be more flexible with script tag check
         if 'src="/src/index.jsx"' not in html_content and 'src="./src/index.jsx"' not in html_content:
-            errors.append("Invalid script tag in index.html. Must use src='./src/index.jsx'")
+            errors.append(f"Invalid script tag in {html_path}. Must use src='./src/index.jsx'")
     
     # 3. Architectural Stratification Check (Presence of folders)
-    # Downgrade to warnings that don't block UNLESS it's a completely empty src
-    has_components = any(p.startswith("src/components/") for p in paths)
-    has_pages = any(p.startswith("src/pages/") for p in paths)
-    has_src = any(p.startswith("src/") for p in paths)
+    has_src = any(p.startswith(f"{p}src/") for p in paths)
     
     if not has_src:
-        errors.append("CRITICAL: src/ directory is missing or empty.")
+        errors.append(f"CRITICAL: {p}src/ directory is missing or empty.")
     elif not has_components and not has_pages:
         # Only warn if both are missing, and don't make it a blocking error for now
         print("[WARN] Architecturally thin project detected (no components or pages folders).")
@@ -91,6 +94,18 @@ def check_structural_integrity(files: dict) -> list[str]:
                 if decl in imports:
                     errors.append(f"Duplicate Declaration in {path}: '{decl}' is both imported and declared inline. Remove the import or the inline declaration.")
     
+    # 6. JSX TAG MATCHING (Basic Check)
+    for path, data in files.items():
+        if path.endswith(".jsx"):
+            content = data.get("content", "")
+            # Count common tags: <header and </header, <div and </div
+            common_tags = ["header", "footer", "main", "section", "article", "aside", "nav"]
+            for tag in common_tags:
+                opened = len(re.findall(rf'<{tag}\b', content))
+                closed = len(re.findall(rf'</{tag}>', content))
+                if opened != closed:
+                    errors.append(f"JSX Syntax Error in {path}: Unclosed <{tag}> tag. (Opened: {opened}, Closed: {closed})")
+
     return errors
 
 async def run_validator(state: CodebaseState):
@@ -128,7 +143,7 @@ async def run_validator(state: CodebaseState):
     code_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in files_to_validate.items() if isinstance(path, str) and path])
 
     # --- STRUCTURAL VALIDATION ---
-    structural_errors = check_structural_integrity(files_to_validate)
+    structural_errors = check_structural_integrity(files_to_validate, framework=state.get("framework", "react"))
     if structural_errors:
         # PRIORITIZE THE FIRST STRUCTURAL ERROR FOR ONE-BY-ONE DEBUGGING
         primary_error = structural_errors[0]
@@ -183,9 +198,15 @@ async def run_validator(state: CodebaseState):
     
     images_info = json.dumps(state.get("images_to_generate", []), indent=2)
     
+    # Include Logs if available in state
+    runtime_logs = state.get("logs", [])
+    logs_context = ""
+    if runtime_logs:
+        logs_context = "\n\nRUNTIME LOGS (WEB-CONTAINER):\n" + "\n".join([f"[{l.get('source', 'info')}] {l.get('content', '')}" for l in runtime_logs])
+
     messages = [
         SystemMessage(content=system_prompt),
-        HumanMessage(content=f"User Intent: {user_intent}\n\nASSETS BEING GENERATED:\n{images_info}\n\nGenerated Code:\n{code_context}")
+        HumanMessage(content=f"User Intent: {user_intent}\n\nASSETS BEING GENERATED:\n{images_info}\n\nGenerated Code:\n{code_context}{logs_context}")
     ]
     try:
         from utils.llm import resilient_call

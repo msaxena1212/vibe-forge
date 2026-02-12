@@ -41,6 +41,12 @@ You are a high-end Quality Assurance Engineer. Your mission is to audit the prov
     - **Router**: Both `BrowserRouter` and `HashRouter` are ACCEPTABLE. The WebContainer provides a real dev server with proper URL handling.
     - **Routing Libraries**: Do NOT use `next/navigation` or complex server-side routing libraries. Use standard `react-router-dom`.
     - **FAILURE CRITERIA**: Usage of Node.js-only modules (`fs`, `path`, `crypto`) in frontend `.jsx` files, or `next/*` imports.
+7. **React Router v6 Compliance**:
+    - **Route Placement**: ALL `<Route>` components MUST be direct children of `<Routes>`. A `<Route>` outside `<Routes>` is a CRITICAL FAILURE.
+    - **NavLink Props**: `activeClassName` prop is DEPRECATED in v6. Use `className` with a function instead: `className={({ isActive }) => isActive ? 'active' : ''}`.
+    - **Route Syntax**: Routes MUST use `element={<Component />}` prop, NOT `component={Component}` or `render={() => <Component />}`.
+    - **Nested Routes**: Child routes MUST be defined inside parent `<Route>` using `<Route>` children, NOT via separate `<Routes>`.
+    - **FAILURE CRITERIA**: Any `<Route>` outside `<Routes>`, usage of `activeClassName`, or deprecated v5 syntax.
 
 # AUDIT CHECKLIST:
 1. **Logic & Syntax**: Identify broken JS logic, infinite loops, or CSS syntax errors.

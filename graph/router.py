@@ -71,7 +71,7 @@ def route_request(state: CodebaseState) -> Literal["planner", "editor", "chatter
         return "planner"
         
     return route
-def route_assignments(state: CodebaseState) -> Literal["backend_architect", "react_specialist", "seeker"]:
+def route_assignments(state: CodebaseState) -> Literal["credentials_agent", "backend_architect", "react_specialist", "seeker"]:
     """
     Decide which specialized agent to trigger based on assignments.
     Supports sequential execution of multiple specialists.
@@ -79,6 +79,13 @@ def route_assignments(state: CodebaseState) -> Literal["backend_architect", "rea
     assignments = state.get("plan", {}).get("assignments", [])
     files = state.get("files", {})
     
+    # Check for Credentials
+    credentials_assigned = any("credentials" in a.get("agent", "").lower() for a in assignments)
+    credentials_done = any(f.get("lastEditedBy") == "credentials_agent" for f in files.values())
+    
+    if credentials_assigned and not credentials_done:
+        return "credentials_agent"
+        
     # Check for Backend
     backend_assigned = any("backend" in a.get("agent", "").lower() for a in assignments)
     backend_done = any(f.get("lastEditedBy") == "backend_architect" for f in files.values())

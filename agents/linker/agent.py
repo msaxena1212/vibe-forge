@@ -70,7 +70,18 @@ async def run_linker(state: CodebaseState):
 
             # Standardize Path
             path = path.replace("\\", "/").strip("./")
-            if path == "public/index.html": path = "index.html"
+            
+            # MONOREPO PATHING SAFETY (Parallel to Generator)
+            framework = state.get("framework", "react")
+            if framework == "fullstack":
+                root_files = [".env", "package.json", ".gitignore", "README.md", "docker-compose.yml", "Dockerfile"]
+                if path == "public/index.html": path = "index.html"
+                
+                if path not in root_files and not path.startswith("backend/") and not path.startswith("frontend/"):
+                    print(f"[LINKER PATHING] Adding frontend/ prefix to {path}")
+                    path = f"frontend/{path}"
+            else:
+                if path == "public/index.html": path = "index.html"
 
             if new_content == "DELETE_FILE":
                 if path in files:

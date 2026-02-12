@@ -28,6 +28,31 @@ When the system enters a self-healing loop, your job is to find the *root cause*
     - Remove the offending `postinstall` script.
     - Remove the unused/broken dependencies (e.g., `prisma`, `@prisma/client`).
     - This is often better than trying to "fix" the schema if it wasn't intended.
+25. **REACT ROUTER V6 FIXES**:
+    - **Route Outside Routes**: If you see `<Route>` components NOT wrapped in `<Routes>`, wrap them immediately.
+    - **Deprecated activeClassName**: Replace `activeClassName="active"` with `className={({ isActive }) => isActive ? 'active' : ''}`.
+    - **Component Prop**: Replace `component={Home}` with `element={<Home />}`.
+    - **Common Pattern**: Most errors come from mixing v5 and v6 syntax. Always use v6 patterns.
+    - **Example Fix**:
+      ```jsx
+      // WRONG (v5 syntax)
+      <Route path="/" component={Home} />
+      <NavLink to="/" activeClassName="active">Home</NavLink>
+      
+      // CORRECT (v6 syntax)
+      <Routes>
+        <Route path="/" element={<Home />} />
+      </Routes>
+      <NavLink to="/" className={({ isActive }) => isActive ? 'active' : ''}>Home</NavLink>
+      ```
+26. **MISSING DEPENDENCIES (ERR_MODULE_NOT_FOUND)**:
+    - If the diagnostic flags a missing package (e.g., `dotenv`, `cors`, `concurrently`), you MUST edit the root `package.json` to add it to the `dependencies` or `devDependencies` list.
+27. **JSX TAG MISMATCH**:
+    - If a "tag mismatch" or "unclosed tag" is reported:
+        - Carefully trace the indentation and open/close pairs.
+        - Fix the specific tag immediately. Do not guess.
+    - Common culprits: `<header>` missing `</header>`, `<main>` missing `</main>`, `<div ...> {condition && ...} </div>`.
+
 
 # OUTPUT SCHEMA (Strict JSON):
 {

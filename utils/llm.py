@@ -32,7 +32,7 @@ def get_llm(model_name: str = None, agent_name: str = "planner"):
                 model_name = config.get("models", {}).get(agent_name, "models/gemini-1.5-flash")
         except Exception as e:
             print(f"Warning: Could not load models.yaml, defaulting to gemini-1.5-flash. Error: {e}")
-            model_name = "models/gemini-2.5-flash"
+            model_name = "models/gemini-1.5-flash"
 
     return ChatGoogleGenerativeAI(
         model=model_name,
@@ -118,45 +118,92 @@ async def resilient_call(ainvoke_fn, messages, agent_name: str = "unknown"):
         return (
             "exceeds the maximum number of tokens" in error_str or
             ("token count" in error_str and "exceeds" in error_str) or
-            "invalid_argument" in error_str and "token" in error_str
+            ("invalid_argument" in error_str and "token" in error_str) or
+            "context_window_exceeded" in error_str
+        )
+
+    def is_rate_limit_error(error: Exception) -> bool:
+        """Check if error is due to rate limits (429)."""
+        error_str = str(error).lower()
+        return (
+            "429" in error_str or
+            "resource_exhausted" in error_str or
+            "rate_limit_reached" in error_str or
+            "too many requests" in error_str
         )
     
     @retry(
         stop=stop_after_attempt(5),
-        wait=wait_exponential(multiplier=1, min=2, max=10),
-        retry=retry_if_exception_type((httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError)),
-        before_sleep=lambda retry_state: print(f"[RETRY] LLM call failed. Attempt {retry_state.attempt_number}. Retrying in {retry_state.next_action.sleep}s...")
+        wait=wait_exponential(multiplier=2, min=4, max=60),
+        retry=retry_if_exception_type((
+            httpx.RemoteProtocolError, 
+            httpx.ReadTimeout, 
+            httpx.ConnectError,
+            # Also retry on rate limit errors with exponential backoff
+            Exception 
+        )),
+        before_sleep=lambda retry_state: print(f"[RETRY] LLM call failed ({agent_name}). Attempt {retry_state.attempt_number}. Retrying in {retry_state.next_action.sleep}s...")
     )
     async def _call():
-        return await ainvoke_fn(messages)
+        try:
+            return await ainvoke_fn(messages)
+        except Exception as e:
+            # If it's a rate limit error, we want to retry (tenacity handles this via the retry check above)
+            if is_rate_limit_error(e):
+                raise e
+            # If it's a token limit error, we DON'T retry here, we let it bubble up to the fallback logic
+            if is_token_limit_error(e):
+                raise e
+            # Other errors also bubble up
+            raise e
     
     # Try primary model first
     try:
         return await _call()
     except Exception as primary_error:
-        # Check if it's a token limit error
-        if is_token_limit_error(primary_error):
-            print(f"[FALLBACK] Token limit exceeded for {agent_name}. Trying fallback models...")
+        # Check if it's an error that warrants a model fallback
+        should_fallback = is_token_limit_error(primary_error) or is_rate_limit_error(primary_error)
+        
+        if should_fallback:
+            reason = "Token limit" if is_token_limit_error(primary_error) else "Rate limit"
+            print(f"[FALLBACK] {reason} exceeded for {agent_name} ({primary_error}). Trying fallback models...")
             
             # Define fallback models in order of preference
+            # Correcting names to actual gemini models
             fallback_models = [
-                "models/gemini-2.5-flash",      # Higher token limit than 2.0
-                "models/gemini-2.5-pro",        # Highest token limit
-                "models/gemini-2.0-flash-exp",  # Experimental with high limits
-                "models/gemini-2.0-flash-lite"  # Lightweight fallback
+                "models/gemini-2.0-flash",      # Standard fast model
+                "models/gemini-1.5-pro",        # High capacity pro model
+                "models/gemini-1.5-flash",      # Solid fallback
+                "models/gemini-2.0-flash-lite", # Lightweight
             ]
             
+            # Remove current model from fallbacks if it's there
+            current_model = getattr(ainvoke_fn, "__self__", None)
+            if current_model and hasattr(current_model, "model"):
+                fallback_models = [m for m in fallback_models if m != current_model.model]
+
             # Try each fallback model
             for i, fallback_model in enumerate(fallback_models, 1):
                 try:
                     print(f"[FALLBACK {i}/{len(fallback_models)}] Trying {fallback_model}...")
                     fallback_llm = get_llm(model_name=fallback_model, agent_name=agent_name)
-                    result = await fallback_llm.ainvoke(messages)
+                    
+                    # Use a simpler retry for fallback attempts
+                    @retry(
+                        stop=stop_after_attempt(3),
+                        wait=wait_exponential(multiplier=2, min=2, max=10),
+                        retry=retry_if_exception_type(Exception)
+                    )
+                    async def _fallback_invoke():
+                        return await fallback_llm.ainvoke(messages)
+                        
+                    result = await _fallback_invoke()
                     print(f"[FALLBACK SUCCESS] {fallback_model} succeeded!")
                     return result
                 except Exception as fallback_error:
-                    if is_token_limit_error(fallback_error):
-                        print(f"[FALLBACK {i}/{len(fallback_models)}] {fallback_model} also hit token limit. Trying next...")
+                    if is_token_limit_error(fallback_error) or is_rate_limit_error(fallback_error):
+                        reason = "Token limit" if is_token_limit_error(fallback_error) else "Rate limit"
+                        print(f"[FALLBACK {i}/{len(fallback_models)}] {fallback_model} also hit {reason}. Trying next...")
                         continue
                     else:
                         print(f"[FALLBACK {i}/{len(fallback_models)}] {fallback_model} failed with different error: {str(fallback_error)[:100]}")
@@ -166,7 +213,7 @@ async def resilient_call(ainvoke_fn, messages, agent_name: str = "unknown"):
             print(f"[FALLBACK FAILED] All fallback models exhausted. Raising original error.")
             raise primary_error
         else:
-            # Not a token limit error, raise immediately
+            # Not a token/rate limit error, and already retried 5 times via @retry
             raise primary_error
 
 

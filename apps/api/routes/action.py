@@ -68,7 +68,12 @@ async def analyze_action(request: ActionRequest):
             "intent": route,
             "framework": framework, 
             "suggested_endpoint": suggested_endpoint,
-            "confidence": 0.9
+            "confidence": 0.9,
+            "payload": {
+                "query": request.query,
+                "project_id": state["project_id"],
+                "files": request.files
+            }
         }
         
     except Exception as e:

@@ -303,11 +303,18 @@ async def generate_project(request: GenerateRequest):
             # config = {"recursion_limit": 100}
             # ============================================================
 
+            # ============================================================
+            # NEW CODE (VFS): Stream individual file updates to client
+            # Client stores these in IndexedDB and mounts in WebContainer.
+            # OPTIMIZATION: Track what we've sent in THIS request to avoid noise.
+            # ============================================================
+            sent_hashes = {} # path -> content_hash
+            
             async for event in workflow.astream(initial_state, config=config):
                 for node_name, update in event.items():
                     if "reasoning" in update and update["reasoning"]:
                         yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
-                    # ... (rest of loop logic) ... 
+                    
                     for key, value in update.items():
                         if key == "total_tokens":
                             final_result["total_tokens"] = final_result.get("total_tokens", 0) + value
@@ -317,24 +324,28 @@ async def generate_project(request: GenerateRequest):
                             current = final_result.get("token_usage", {})
                             for ag, cnt in value.items():
                                 current[ag] = current.get(ag, 0) + cnt
-                            final_result["token_usage"] = current
                         elif key == "files":
                             cur = final_result.get("files", {})
-                            cur.update(value)
-                            final_result["files"] = cur
-                            # ============================================================
-                            # NEW CODE (VFS): Stream individual file updates to client
-                            # Client stores these in IndexedDB and mounts in WebContainer.
-                            # ============================================================
+                            
                             for file_path, file_data in value.items():
                                 if isinstance(file_data, dict) and "content" in file_data:
-                                    yield json.dumps({
-                                        "type": "file",
-                                        "path": file_path,
-                                        "content": file_data["content"],
-                                        "agent": file_data.get("lastEditedBy", node_name),
-                                        "project_id": active_project_id
-                                    }) + "\n"
+                                    content = file_data["content"]
+                                    import hashlib
+                                    content_hash = hashlib.md5(content.encode('utf-8')).hexdigest()
+                                    
+                                    # Only send if we haven't sent this EXACT content for this path in THIS request
+                                    if sent_hashes.get(file_path) != content_hash:
+                                        sent_hashes[file_path] = content_hash
+                                        yield json.dumps({
+                                            "type": "file",
+                                            "path": file_path,
+                                            "content": content,
+                                            "agent": file_data.get("lastEditedBy", node_name),
+                                            "project_id": active_project_id
+                                        }) + "\n"
+                            
+                            cur.update(value)
+                            final_result["files"] = cur
                             # ============================================================
                         elif key == "messages":
                             cur = final_result.get("messages", [])

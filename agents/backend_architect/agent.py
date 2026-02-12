@@ -42,33 +42,26 @@ async def run_backend_architect(state: CodebaseState):
             path = patch.get("path")
             new_content = patch.get("new_content")
             
-            # For backend, we add NEW files usually
-            files[path] = {
-                "content": new_content,
-                "language": "python" if path.endswith(".py") else "javascript",
-                "lastEditedBy": "backend_architect",
-                "imports": [],
-                "exports": []
-            }
-            
-            # ============================================================
-            # OLD CODE (Pre-VFS): Write files to server disk
-            # VFS: No server disk write - files sent to client via SSE.
-            # ============================================================
-            # try:
-            #     project_id = state.get("project_id")
-            #     if project_id:
-            #         full_path = os.path.join("frontend", "p", project_id, path)
-            #         os.makedirs(os.path.dirname(full_path), exist_ok=True)
-            #         with open(full_path, "w", encoding="utf-8") as f:
-            #             f.write(new_content)
-            #         print(f"[BACKEND ARCHITECT] Persisted change to: {path}")
-            # except Exception as e:
-            #     print(f"[FAIL] Backend Architect failed to persist {path}: {e}")
-            # ============================================================
-            print(f"[BACKEND ARCHITECT] VFS mode - file stored in state: {path}")
+            if path and new_content:
+                # Standardize Path
+                path = path.replace("\\", "/").strip("/")
                 
-            patches_applied += 1
+                # Strip 'services/' if present to flatten to 'backend/'
+                if path.startswith("services/"):
+                    path = path.replace("services/", "", 1)
+                
+                # ENSURE BACKEND FOLDER PREFIX
+                full_path = f"backend/{path}" if not path.startswith("backend/") else path
+                
+                files[full_path] = {
+                    "content": new_content,
+                    "language": "python" if path.endswith(".py") else "javascript",
+                    "lastEditedBy": "backend_architect",
+                    "imports": [],
+                    "exports": []
+                }
+                print(f"[BACKEND ARCHITECT] VFS mode - file stored in state: {full_path}")
+                patches_applied += 1
     except Exception as e:
         print(f"[FAIL] Backend Architect failed to parse patches: {e}")
 
