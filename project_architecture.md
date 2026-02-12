@@ -60,7 +60,8 @@ All project states are persisted to a PostgreSQL database with full chat history
 
 ```
 poc-04022026/
-├── agents/                  # 17 specialized AI agents
+├── agents/                  # 18 specialized AI agents
+│   ├── guardrail/          # Input sanitization & safety (Entry Point)
 │   ├── router/             # Intent classification & routing
 │   ├── planner/            # Architectural planning & design tokens
 │   ├── assigner/           # Task delegation to specialists
@@ -84,7 +85,8 @@ poc-04022026/
 │   ├── main.py            # Application entry & CORS config
 │   ├── deps.py            # Dependency injection
 │   └── routes/
-│       ├── generate.py    # Main generation endpoint (streaming)
+│       ├── action.py      # Unified streaming action endpoint
+│       ├── generate.py    # Main generation endpoint (Legacy)
 │       ├── edit.py        # Project editing endpoint
 │       ├── validate.py    # Manual validation endpoint
 │       └── report.py      # Project history & analytics
@@ -212,6 +214,13 @@ async def run_<agent_name>(state: CodebaseState) -> Dict[str, Any]:
 ```
 
 ### Agent Catalog
+
+#### 0. Guardrail (agents/guardrail/agent.py)
+**Role**: Input sanitization & safety gatekeeper
+**Input**: User request + conversation history
+**Output**: Safety report (`is_safe`, `reason`, `corrected_intent`)
+**Logic**: Detects malicious prompts, PII, irrelevant chatter, and prompt injections.
+**Key Feature**: Permanent entry point for all workflows.
 
 #### 1. Router (agents/router/agent.py)
 **Role**: Intelligent intent classification
@@ -499,7 +508,13 @@ def create_workflow():
     # ... (all other agents)
 
     # Entry point
-    workflow.set_entry_point("router")
+    workflow.set_entry_point("guardrail")
+
+    # Guardrail routing
+    workflow.add_conditional_edges("guardrail", route_safety, {
+        "router": "router",
+        "chatter": "chatter"
+    })
 
     # Conditional routing from Router
     workflow.add_conditional_edges("router", route_request, {

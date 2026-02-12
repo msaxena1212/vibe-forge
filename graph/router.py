@@ -101,6 +101,17 @@ def route_assignments(state: CodebaseState) -> Literal["credentials_agent", "bac
         
     return "seeker"
 
+def route_safety(state: CodebaseState) -> Literal["router", "chatter"]:
+    """
+    Route based on safety analysis.
+    If unsafe, go to chatter to explain the rejection.
+    If safe, proceed to the standard router.
+    """
+    safety = state.get("safety_report", {})
+    if not safety.get("is_safe", True):
+        return "chatter"
+    return "router"
+
 def route_debugger(state: CodebaseState) -> Literal["linker", "compiler"]:
     """
     Decide where to go after a fix is applied.

@@ -6,7 +6,7 @@ import asyncio
 import os
 import httpx
 from langchain_core.messages import HumanMessage, AIMessage
-from graph.workflow import create_workflow
+from graph.workflow import create_workflow, create_workflow_with_memory
 from graph.state import CodebaseState
 from apps.api.deps import get_project_store
 from utils.formatter import sanitize_state
@@ -40,7 +40,7 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         print(f"DEBUG: Streaming start for intent: {intent.encode('ascii', 'replace').decode()}")
     
     try:
-        workflow = create_workflow(entry_point=entry_point)
+        workflow = await create_workflow_with_memory(entry_point=entry_point)
         active_project_id = project_id or str(uuid.uuid4())
         store = get_project_store()
 
@@ -109,12 +109,18 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
 
         await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id)
         
+        # Build config with thread_id for checkpointing
+        config = {
+            "configurable": {"thread_id": active_project_id},
+            "recursion_limit": 250
+        }
+        
         # If starting at router, we can yield the classification event if we want
         # But since we might be forcing entry, we just start the flow
         yield json.dumps({"type": "status", "name": entry_point, "content": NODE_NAMES.get(entry_point, "Working..."), "project_id": active_project_id}) + "\n"
 
         final_result = initial_state.copy()
-        async for event in workflow.astream(initial_state, config={"recursion_limit": 250}):
+        async for event in workflow.astream(initial_state, config=config):
             for node_name, update in event.items():
                 if "reasoning" in update and update["reasoning"]:
                     yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
@@ -139,9 +145,9 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                         cur.update(value)
                         final_result["files"] = cur
                     elif key == "messages":
-                        cur = final_result.get("messages", [])
-                        cur.extend(value)
-                        final_result["messages"] = cur
+                        # Overwrite with current list to avoid doubling from incremental updates
+                        # Agents like 'chatter' return the full updated list.
+                        final_result["messages"] = value
                     elif key == "logs":
                         for log in value:
                             yield json.dumps({"type": "console", "content": log["content"], "source": log["source"], "project_id": active_project_id}) + "\n"
@@ -191,6 +197,10 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 "project_id": new_project_id,
                 "suggestions": sanitized_result.get("suggested_actions", [])
             }
+            # SAVE TO STORE for history persistence
+            await store.add_chat_message(new_project_id, "user", intent)
+            await store.add_chat_message(new_project_id, "assistant", chat_payload["response"])
+            
             yield json.dumps(chat_payload) + "\n"
         else:
             reasoning = sanitized_result.get("reasoning", "")

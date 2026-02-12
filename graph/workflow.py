@@ -9,6 +9,7 @@ from agents.linker.agent import run_linker
 from agents.validator.agent import run_validator
 from agents.editor.agent import run_editor
 from agents.seo_specialist.agent import run_seo_specialist
+from agents.guardrail.agent import run_guardrail
 
 from agents.assigner.agent import run_assigner
 from agents.seeker.agent import run_seeker
@@ -20,7 +21,7 @@ from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
 from agents.credentials.agent import run_credentials_agent
-from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger
+from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_safety
 
 # ============================================================
 # LANGSMITH TRACING INTEGRATION - ADDED
@@ -61,6 +62,7 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
+    workflow.add_node("guardrail", run_guardrail)
     
     # Advanced Capability Nodes
     workflow.add_node("credentials_agent", run_credentials_agent)
@@ -68,7 +70,17 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Orchestration - Use provided entry point
-    workflow.set_entry_point(entry_point)
+    # VFS: Guardrail always runs first for safety, even if entry_point is forced
+    workflow.set_entry_point("guardrail")
+    
+    workflow.add_conditional_edges(
+        "guardrail",
+        route_safety,
+        {
+            "router": "router",
+            "chatter": "chatter"
+        }
+    )
     
     workflow.add_conditional_edges(
         "router",
@@ -178,7 +190,7 @@ def create_workflow(entry_point: str = "router"):
 # ============================================================
 # NEW CODE / ST memory implementation: Create workflow with checkpointing
 # ============================================================
-async def create_workflow_with_memory():
+async def create_workflow_with_memory(entry_point: str = "router"):
     """
     Create LangGraph workflow WITH PostgreSQL checkpointing enabled.
 
@@ -220,12 +232,22 @@ async def create_workflow_with_memory():
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
+    workflow.add_node("guardrail", run_guardrail)
     workflow.add_node("credentials_agent", run_credentials_agent)
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Set entry point
-    workflow.set_entry_point("router")
+    workflow.set_entry_point("guardrail")
+
+    workflow.add_conditional_edges(
+        "guardrail",
+        route_safety,
+        {
+            "router": "router",
+            "chatter": "chatter"
+        }
+    )
 
     # Add all edges (same as create_workflow)
     workflow.add_conditional_edges(

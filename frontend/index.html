@@ -1014,10 +1014,10 @@
 
             try {
                 // ============================================================
-                // STEP 1: Analyze Intent via /action endpoint
+                // Unified Action Endpoint (Streaming)
                 // ============================================================
-                console.log("🔍 Step 1: Analyzing intent...");
-                const actionResponse = await fetch('/api/v1/action/', {
+                console.log("🚀 Initiating action...");
+                const response = await fetch('/api/v1/action/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1027,55 +1027,11 @@
                     })
                 });
 
-                if (!actionResponse.ok) {
-                    throw new Error("Intent analysis failed: " + actionResponse.statusText);
-                }
-
-                const actionData = await actionResponse.json();
-                console.log("✅ Intent analyzed:", actionData);
-
-                const { suggested_endpoint, framework, intent } = actionData;
-
-                // ============================================================
-                // STEP 2: Route to suggested endpoint
-                // ============================================================
-                console.log(`🔀 Step 2: Routing to ${suggested_endpoint}...`);
-                updateLoaderText(`Routing to ${suggested_endpoint.split('/').pop()} endpoint...`);
-
-                const response = await fetch(suggested_endpoint + '/', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        intent: prompt,
-                        query: prompt,
-                        instruction: prompt,
-                        error: prompt,
-                        project_id: currentProjectId || null,
-                        framework: framework || 'react'
-                    })
-                });
-
-                // Handle safety guard rejections (400 errors)
-                if (response.status === 400) {
-                    const errorData = await response.json();
-                    console.warn("⚠️ Safety guard rejection:", errorData);
-                    addMessage('system',
-                        `${errorData.detail.message}\n\n` +
-                        `Suggested endpoint: ${errorData.detail.suggested_endpoint}\n\n` +
-                        `Hint: ${errorData.detail.hint}`,
-                        true
-                    );
-                    return;
-                }
-
                 if (!response.ok) {
                     throw new Error("Request failed: " + response.statusText);
                 }
 
-                // ============================================================
-                // STEP 3: Stream response
-                // ============================================================
-                console.log("📥 Step 3: Streaming response...");
+                console.log("📥 Streaming response...");
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = '';

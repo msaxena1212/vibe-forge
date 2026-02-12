@@ -55,8 +55,8 @@
 │  ┌─────────────────────────────────────────────────────────────────┐│
 │  │                    API LAYER (apps/api/)                         ││
 │  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐       ││
-│  │  │ Generate │  │   Edit   │  │ Validate │  │ Projects │       ││
-│  │  │  Route   │  │  Route   │  │  Route   │  │  Route   │       ││
+│  │  │  Action  │  │ Generate │  │   Edit   │  │ Projects │       ││
+│  │  │  Route   │  │ (Legacy) │  │ (Legacy) │  │  Route   │       ││
 │  │  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘       ││
 │  └───────┼─────────────┼─────────────┼─────────────┼──────────────┘│
 │          │             │             │             │                 │
@@ -72,9 +72,9 @@
 │                                                                       │
 │  ┌──────────────────────────────────────────────────────────────────┐│
 │  │                 AGENT LAYER (agents/)                             ││
-│  │  17+ Specialized AI Agents powered by Google Gemini 2.0 Flash    ││
-│  │  • Planner  • Generator  • Validator  • Compiler  • Debugger    ││
-│  │  • Router   • Linker     • UI/SEO Specialists   • Editor         ││
+│  │  18+ Specialized AI Agents powered by Google Gemini 2.0 Flash    ││
+│  │  • Guardrail • Planner  • Generator  • Validator  • Compiler    ││
+│  │  • Router    • Linker   • UI/SEO Specialists   • Editor • Debugger││
 │  └────────────────┬─────────────────────────────────┬───────────────┘│
 │                   │                                 │                 │
 │         ┌─────────▼─────────┐          ┌──────────▼──────────┐      │
@@ -90,7 +90,7 @@
         │  (Supabase)          │          │  (frontend/p/{id}/)      │
         │  • Projects          │          │  • Source Code           │
         │  • Chat History      │          │  • Built Artifacts       │
-        │  • State Snapshots   │          │  • Assets (images)       │
+        │  • PG Checkpoints    │          │  • Assets (images)       │
         └──────────────────────┘          └──────────────────────────┘
 ```
 
@@ -183,8 +183,9 @@ apps/api/
 │   └── get_project_store()  # ProjectStore singleton
 │
 └── routes/                 # API endpoints
-    ├── generate.py         # POST /api/v1/generate
-    ├── edit.py            # POST /api/v1/edit
+    ├── action.py           # POST /api/v1/action (Unified)
+    ├── generate.py         # POST /api/v1/generate (Legacy)
+    ├── edit.py            # POST /api/v1/edit (Legacy)
     ├── validate.py        # POST /api/v1/validate
     └── report.py          # GET /api/v1/projects/{id}
 ```

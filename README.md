@@ -5,14 +5,16 @@ A generative coding platform inspired by Lovable/Antigravity, powered by LangGra
 ## Architecture
 
 - **Apps**: FastAPI backend
-- **Agents**: Planner, Generator, Linker, Editor, Validator, UI Specialist, SEO Specialist
+- **Agents**: Guardrail (Safety), Planner, Generator, Linker, Editor, Validator, UI Specialist, SEO Specialist, Chatter
 - **Graph**: LangGraph state machine (See [LOGIC.md](./LOGIC.md) for details)
-- **Memory**: Project snapshots and diff engine
+- **Memory**: PostgreSQL-backed checkpointing with thread-id persistence (LangGraph Checkpointer)
 
 ## Key Features
 - **Dashboard 2.0**: High-fidelity "Command Center" with Chart.js analytics and real-time stats.
 - **Mobile-First Design**: Universal responsive navigation with glassmorphism overlays.
 - **Premium Interactions**: Interaction Observer reveal effects and smooth scroll physics.
+- **Input Sanitization**: Built-in safety layer to reject malicious or irrelevant requests.
+- **Resilient AI**: Automated model fallback and retry logic for production stability.
 
 
 ## Setup
@@ -41,5 +43,6 @@ A generative coding platform inspired by Lovable/Antigravity, powered by LangGra
 
 ## Usage
 
-- **Generate**: POST /api/v1/generate
-- **Edit**: POST /api/v1/edit
+- **Action (Unified)**: POST `/api/v1/action` (Handles everything from chatter to code generation)
+- **Generate (Legacy)**: POST `/api/v1/generate`
+- **Edit (Legacy)**: POST `/api/v1/edit`

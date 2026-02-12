@@ -121,17 +121,21 @@ async def run_generator(state: CodebaseState):
                     root_files = [".env", "package.json", ".gitignore", "README.md", "docker-compose.yml", "Dockerfile"]
                     if clean_path not in root_files and not clean_path.startswith("backend/") and not clean_path.startswith("frontend/"):
                         print(f"[MONOREPO PREFIX] Adding frontend/ to {clean_path}")
-                        clean_path = f"frontend/{clean_path}"
+                        # Special case: index.html at root should be moved to frontend/
+                        if clean_path == "index.html":
+                            clean_path = "frontend/index.html"
+                        else:
+                            clean_path = f"frontend/{clean_path}"
 
                 op_path = clean_path
                 
-                if clean_path == "index.html":
+                if clean_path == "index.html" or clean_path == "frontend/index.html":
                     # Fix: Use relative paths for Vite resolution
                     op_content = re.sub(r'src="/src/index\.jsx"', 'src="./src/index.jsx"', op_content)
                     op_content = re.sub(r'src="src/index\.jsx"', 'src="./src/index.jsx"', op_content)
                 
                 # ESM SAFETY: Enforce export default for config files in type: module projects
-                config_files = ["vite.config.js", "tailwind.config.js", "postcss.config.js"]
+                config_files = ["vite.config.js", "tailwind.config.js", "postcss.config.js", "frontend/vite.config.js", "frontend/tailwind.config.js", "frontend/postcss.config.js"]
                 if clean_path in config_files:
                     if "module.exports" in op_content:
                         print(f"[ESM CORRECTION] Converting CommonJS to ESM for {clean_path}")
@@ -226,7 +230,7 @@ async def run_generator(state: CodebaseState):
             "nodemon": "^3.0.0"
         })
     
-    p = "frontend/" if framework == "fullstack" else ""
+    p_pre = "frontend/" if framework == "fullstack" else ""
     
     required_files = {
         "package.json": {
@@ -240,31 +244,31 @@ async def run_generator(state: CodebaseState):
             }, indent=2),
             "description": "Safety Net: Standard package.json"
         },
-        f"{p}index.html": {
+        f"{p_pre}index.html": {
             "content": '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Vibe App</title>\n</head>\n<body class="bg-black text-white">\n  <div id="root"></div>\n  <script type="module" src="./src/index.jsx"></script>\n</body>\n</html>',
             "description": "Safety Net: Standard index.html"
         },
-        f"{p}src/index.jsx": {
+        f"{p_pre}src/index.jsx": {
             "content": "import React from 'react';\nimport ReactDOM from 'react-dom/client';\nimport App from './App.jsx';\nimport './index.css';\n\nReactDOM.createRoot(document.getElementById('root')).render(<App />);",
             "description": "Safety Net: React entry point"
         },
-        f"{p}src/App.jsx": {
+        f"{p_pre}src/App.jsx": {
             "content": "import React from 'react';\nimport { HashRouter as Router, Routes, Route } from 'react-router-dom';\n\nexport default function App() {\n  return (\n    <Router>\n      <div className='min-h-screen bg-black text-white flex items-center justify-center'>\n        <h1 className='text-4xl font-bold'>Senior Vibe App</h1>\n      </div>\n    </Router>\n  );\n}",
             "description": "Safety Net: Minimum App shell"
         },
-        f"{p}src/index.css": {
+        f"{p_pre}src/index.css": {
             "content": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n@layer base {\n  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');\n}\n\nhtml, body { height: 100%; width: 100%; overflow-x: hidden; background: black; font-family: 'Inter', sans-serif; }\n\nbody {\n  @apply antialiased;\n}",
             "description": "Safety Net: Injected Tailwind CSS with Inter font"
         },
-        f"{p}postcss.config.js": {
+        f"{p_pre}postcss.config.js": {
             "content": "export default {\n  plugins: {\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}",
             "description": "Safety Net: PostCSS Config (ESM)"
         },
-        f"{p}tailwind.config.js": {
+        f"{p_pre}tailwind.config.js": {
             "content": "/** @type {import('tailwindcss').Config} */\nexport default {\n  content: [\n    \"./index.html\",\n    \"./src/**/*.{js,ts,jsx,tsx}\",\n  ],\n  theme: {\n    extend: {\n      fontFamily: {\n        sans: ['Inter', 'sans-serif'],\n        inter: ['Inter', 'sans-serif'],\n      },\n    },\n  },\n  plugins: [],\n}",
             "description": "Safety Net: Tailwind Config (ESM) with Inter support"
         },
-        f"{p}vite.config.js": {
+        f"{p_pre}vite.config.js": {
              "content": f"""import {{ defineConfig }} from 'vite'
 import react from '@vitejs/plugin-react'
 

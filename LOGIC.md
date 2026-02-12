@@ -8,6 +8,9 @@ The application lifecycle follows a sophisticated directed graph:
 
 ```mermaid
 graph TD
+    Guardrail[Guardrail] -->|Safe| Router[Router]
+    Guardrail -->|Unsafe| Chatter[Chatter]
+    
     Router[Router] -->|Plan| Planner[Planner]
     Router -->|Fix| Editor[Editor]
     Router -->|Chat| Chatter[Chatter]
@@ -43,6 +46,7 @@ graph TD
 ## 2. Core Agents
 
 ### Orchestrators
+- **Guardrail**: The entry point for all requests. Sanitizes user input for safety, policy violations, and relevance before any processing occurs.
 - **Router**: Directs incoming requests based on intent (new generation, modification, or simple chat).
 - **Planner**: Decomposes user vibes into a multi-step execution plan including file structures and architectural logic.
 - **Assigner**: Parallelizes specialized tasks between the Backend Architect and React Specialist.
@@ -70,4 +74,4 @@ The **Generator** uses a strictly enforced **Root Allowlist** to ensure configur
 All agent outputs are processed through a custom `parse_json_dict` utility that robustly extracts JSON even if the LLM includes excessive chatter or malformed escaping.
 
 ## 4. Running the Engine
-The main entry point for the graph is `graph/workflow.py`, which is exposed via the FastAPI endpoints in `apps/api/routes/generate.py`.
+The main entry point for the graph is `graph/workflow.py`, which is exposed via the unified streaming endpoint in `apps/api/routes/action.py`.

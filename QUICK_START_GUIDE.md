@@ -201,8 +201,9 @@ checkpoint_blobs     -- Large binary data
 # Start server
 uvicorn apps.api.main:app --reload
 
-# Go to http://localhost:8000
-# Create a test project: "Create a simple blog"
+# Use the unified Action API (recommended)
+# POST /api/v1/action/
+# Body: { "intent": "Create a simple blog", "project_id": "optional-id" }
 ```
 
 ### **2. Check Checkpoints Table**
@@ -252,11 +253,10 @@ DATABASE_URL=postgresql://... (must start with postgresql://)
 ### **Checkpoints not saving**
 Verify workflow is using memory:
 ```python
-# In generate.py, should see:
+# In apps/api/routes/action.py, should see:
 workflow = await create_workflow_with_memory()  # ✅ Correct
 
-# NOT:
-# workflow = create_workflow()  # ❌ Old way
+# The unified endpoint handles everything!
 ```
 
 ---
