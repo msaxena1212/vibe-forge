@@ -461,8 +461,11 @@ async def generate_project(request: GenerateRequest):
                 # NEW CODE / ST memory implementation: Save chat messages to DB
                 # ============================================================
                 # Save to chat_message table for UI display when loading history
-                await store.add_chat_message(new_project_id, "user", intent)
-                await store.add_chat_message(new_project_id, "assistant", latest_chat)
+                try:
+                    await store.add_chat_message(new_project_id, "user", intent)
+                    await store.add_chat_message(new_project_id, "assistant", latest_chat or "I'm ready to help with your project!")
+                except Exception as cm_err:
+                    print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
                 # ============================================================
 
                 chat_payload = {
@@ -490,9 +493,12 @@ async def generate_project(request: GenerateRequest):
                     assistant_text += f"## 📊 Analysis Metrics\n| Metric | Value |\n| :--- | :--- |\n| **Gemini Hits** | `{calls}` |\n| **Avg Tokens/Hit** | `{avg}` |\n| **Total Cost (Est)** | `${round(total * 0.00000015, 6)}` |\n\n"
                     assistant_text += f"### Granular Usage\n| Agent | Tokens |\n| :--- | :--- |\n{rows}\n| **Total** | **{total}** |\n\n"
                 assistant_text += "I've updated your workspace. View the files and preview to see the results."
-                
-                await store.add_chat_message(new_project_id, "user", intent)
-                await store.add_chat_message(new_project_id, "assistant", assistant_text)
+
+                try:
+                    await store.add_chat_message(new_project_id, "user", intent)
+                    await store.add_chat_message(new_project_id, "assistant", assistant_text)
+                except Exception as cm_err:
+                    print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
                 
                 sanitized_result["project_id"] = new_project_id
                 sanitized_result["assistant_response"] = assistant_text

@@ -230,6 +230,14 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 elif hasattr(msg, 'role') and msg.role == "assistant": # Langchain message object
                     latest_chat = msg.content
                     break
+
+            # Save chat messages to DB for UI history display
+            try:
+                await store.add_chat_message(new_project_id, "user", intent)
+                await store.add_chat_message(new_project_id, "assistant", latest_chat or "Ready!")
+            except Exception as cm_err:
+                print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
+
             chat_payload = {
                 "type": "chat",
                 "response": latest_chat or "Ready!",
@@ -254,9 +262,13 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 assistant_text += f"## 📊 Analysis Metrics\n| Metric | Value |\n| :--- | :--- |\n| **Gemini Hits** | `{calls}` |\n| **Avg Tokens/Hit** | `{avg}` |\n| **Total Cost (Est)** | `${round(total * 0.00000015, 6)}` |\n\n"
                 assistant_text += f"### Granular Usage\n| Agent | Tokens |\n| :--- | :--- |\n{rows}\n| **Total** | **{total}** |\n\n"
             assistant_text += "I've updated your workspace. View the files and preview to see the results."
-            
-            await store.add_chat_message(new_project_id, "user", intent)
-            await store.add_chat_message(new_project_id, "assistant", assistant_text)
+
+            # Save chat messages to DB for UI history display
+            try:
+                await store.add_chat_message(new_project_id, "user", intent)
+                await store.add_chat_message(new_project_id, "assistant", assistant_text)
+            except Exception as cm_err:
+                print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
             
             sanitized_result["project_id"] = new_project_id
             sanitized_result["assistant_response"] = assistant_text

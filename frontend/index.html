@@ -711,17 +711,28 @@
                 const history = document.getElementById('chat-history');
                 history.innerHTML = '';
 
-                if (messages && messages.length > 0) {
+                if (messages && Array.isArray(messages) && messages.length > 0) {
                     messages.forEach(msg => {
-                        addMessage(msg.role, msg.content);
+                        if (msg.role && msg.content) {
+                            addMessage(msg.role, msg.content);
+                        }
                     });
+                    console.log(`[Chat] Loaded ${messages.length} messages from DB`);
                 } else {
-                    const pResp = await fetch('/api/v1/projects');
-                    const projects = await pResp.json();
-                    const data = projects.find(p => p.id === projectId);
-                    if (data) {
-                        addMessage('user', data.user_intent);
-                        addMessage('assistant', "Project loaded. You can continue our conversation here.");
+                    // Fallback: reconstruct from project metadata for older projects
+                    console.log('[Chat] No messages in DB, using project metadata fallback');
+                    if (lastState && lastState.user_intent) {
+                        addMessage('user', lastState.user_intent);
+                        // Use stored reasoning/plan if available for a richer fallback
+                        if (lastState.reasoning || lastState.plan_summary) {
+                            let fallbackText = '';
+                            if (lastState.reasoning) fallbackText += `## Architect Reasoning\n${lastState.reasoning}\n\n`;
+                            if (lastState.plan_summary) fallbackText += `## Technical Plan\n${lastState.plan_summary}\n\n`;
+                            fallbackText += "Project loaded from history. You can continue building from here.";
+                            addMessage('assistant', fallbackText);
+                        } else {
+                            addMessage('assistant', "Project loaded. You can continue our conversation here.");
+                        }
                     }
                 }
             } catch (e) {

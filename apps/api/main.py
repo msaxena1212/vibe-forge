@@ -169,7 +169,8 @@ async def get_project_messages(project_id: str):
     from apps.api.deps import get_project_store
     store = get_project_store()
     messages = await store.get_chat_messages(project_id)
-    return messages
+    # Explicit serialization to avoid SQLAlchemy detached-instance issues
+    return [{"id": m.id, "role": m.role, "content": m.content, "created_at": str(m.created_at)} for m in messages]
 
 if __name__ == "__main__":
     uvicorn.run(
