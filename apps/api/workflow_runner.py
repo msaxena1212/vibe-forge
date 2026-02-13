@@ -10,6 +10,7 @@ from graph.workflow import create_workflow, create_workflow_with_memory
 from graph.state import CodebaseState
 from apps.api.deps import get_project_store
 from utils.formatter import sanitize_state
+from utils.vector_store import code_store
 
 NODE_NAMES = {
     "router": "🧭 Router: Analyzing user intent...",
@@ -144,11 +145,13 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             errors=[]
         )
 
-        await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id)
+        # For edit/debug requests on existing projects, skip ChromaDB re-save (files already there)
+        skip_chroma = bool(project_id and files)
+        await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id, skip_chromadb=skip_chroma)
 
-        # Use workflow with memory (checkpointing)
+        # Use workflow with memory (checkpointing) — pass entry_point so edit/debug/chat start deterministically
         try:
-            workflow = await create_workflow_with_memory()
+            workflow = await create_workflow_with_memory(entry_point=entry_point)
         except Exception:
             print("[CHECKPOINT] create_workflow_with_memory failed, falling back to stateless")
             workflow = create_workflow(entry_point=entry_point)
@@ -158,16 +161,20 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         yield json.dumps({"type": "status", "name": entry_point, "content": NODE_NAMES.get(entry_point, "Working..."), "project_id": active_project_id}) + "\n"
 
         final_result = initial_state.copy()
+        changed_files = {}  # Track only files that were actually changed during this session
+        # Snapshot of pre-edit file contents for change detection
+        pre_edit_files = {}
+        for p, fd in files.items():
+            if isinstance(fd, dict):
+                pre_edit_files[p] = fd.get("content", "")
+            else:
+                pre_edit_files[p] = str(fd)
+
         config = {"configurable": {"thread_id": active_project_id}, "recursion_limit": 250}
         async for event in workflow.astream(initial_state, config=config):
             for node_name, update in event.items():
                 if "reasoning" in update and update["reasoning"]:
                     yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
-                
-                if "files" in update and update["files"]:
-                    # Yield file updates for real-time code updates
-                    for path, file_data in update["files"].items():
-                        yield json.dumps({"type": "file_update", "path": path, "content": file_data.get("content", ""), "project_id": active_project_id}) + "\n"
 
                 for key, value in update.items():
                     if key == "total_tokens":
@@ -183,6 +190,29 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                         cur = final_result.get("files", {})
                         cur.update(value)
                         final_result["files"] = cur
+                        # Only stream and save files whose content ACTUALLY differs from pre-edit state
+                        for path, file_data in value.items():
+                            if isinstance(file_data, dict) and "content" in file_data:
+                                file_content = file_data["content"]
+                                file_agent = file_data.get("lastEditedBy", node_name)
+                                old_content = pre_edit_files.get(path, "")
+                                # Skip unchanged files — only stream/save actual edits
+                                if file_content == old_content:
+                                    continue
+                                changed_files[path] = {"content": file_content, "lastEditedBy": file_agent}
+                                print(f"[EDIT] File actually changed: {path} (by {file_agent})")
+                                yield json.dumps({
+                                    "type": "file",
+                                    "path": path,
+                                    "content": file_content,
+                                    "agent": file_agent,
+                                    "project_id": active_project_id
+                                }) + "\n"
+                                # Save ONLY this changed file to ChromaDB
+                                try:
+                                    code_store.save_single_file(active_project_id, path, file_content, file_agent)
+                                except Exception as cs_err:
+                                    print(f"[ChromaDB] Stream save failed for {path}: {cs_err}")
                     elif key == "messages":
                         cur = final_result.get("messages", [])
                         cur.extend(value)
@@ -215,9 +245,24 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 if next_node and next_node in NODE_NAMES:
                     yield json.dumps({"type": "status", "name": next_node, "content": NODE_NAMES[next_node], "project_id": active_project_id}) + "\n"
 
-        # Finalize
+        # Finalize — only batch-save CHANGED files to ChromaDB (not entire codebase)
         sanitized_result = sanitize_state(final_result)
-        new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id)
+        if changed_files:
+            try:
+                code_store.save_project_files(active_project_id, changed_files)
+                print(f"[ChromaDB] Saved {len(changed_files)} changed files for project {active_project_id}")
+            except Exception as cs_err:
+                print(f"[ChromaDB] Batch save failed: {cs_err}")
+
+        # Emit compile_signal only if files were actually changed (so frontend rebuilds Sandpack preview)
+        if changed_files:
+            yield json.dumps({
+                "type": "compile_signal",
+                "project_id": active_project_id,
+                "content": "Edit complete. Rebuilding Sandpack preview."
+            }) + "\n"
+
+        new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id, skip_chromadb=True)
         
         # Reponse building as before
         last_agent = sanitized_result.get("current_step", "")

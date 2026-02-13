@@ -1037,8 +1037,8 @@
                 // ============================================================
                 // NEW CODE (VFS): Handle file and compile_signal events
                 // ============================================================
-            } else if (chunk.type === 'file') {
-                // Store file in IndexedDB via VFS
+            } else if (chunk.type === 'file' || chunk.type === 'file_update') {
+                // Store file in IndexedDB via VFS (supports both event types for backward compat)
                 const projectId = chunk.project_id;
                 const path = chunk.path;
                 const content = chunk.content;
@@ -1063,11 +1063,21 @@
                     });
                 }
             } else if (chunk.type === 'compile_signal') {
-                // Trigger WebContainer compilation
+                // Trigger Sandpack compilation/hot-update
                 if (vfsCoordinator) {
-                    vfsCoordinator.handleCompileSignal(chunk.project_id).catch(e => {
-                        console.error('[VFS] Compilation error:', e);
-                    });
+                    // If Sandpack is already running (edit scenario), hot-update with
+                    // in-memory currentFiles to avoid IndexedDB race condition.
+                    // currentFiles is updated synchronously by "file" events above.
+                    if (vfsCoordinator.sandpackManager && vfsCoordinator.sandpackManager.isActive() && currentFiles && Object.keys(currentFiles).length > 0) {
+                        console.log('[VFS] Hot-updating Sandpack with in-memory files (edit mode)');
+                        vfsCoordinator.sandpackManager.updateFiles(currentFiles);
+                        appendTerminalLine('[compile] Hot-update sent to Sandpack.');
+                    } else {
+                        // Fresh compilation (first load or no active client)
+                        vfsCoordinator.handleCompileSignal(chunk.project_id).catch(e => {
+                            console.error('[VFS] Compilation error:', e);
+                        });
+                    }
                     // Auto-switch to terminal tab to show build progress
                     switchTab('terminal');
                 }

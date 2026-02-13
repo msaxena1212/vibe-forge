@@ -132,7 +132,11 @@ from utils.db import init_db, init_checkpointer
 
 @app.on_event("startup")
 async def on_startup():
-    await init_db()
+    try:
+        await init_db()
+        print("[STARTUP] Database tables verified.")
+    except Exception as e:
+        print(f"[STARTUP] DB init failed (non-fatal, will retry on first request): {e}")
     try:
         await init_checkpointer()
         print("[STARTUP] Checkpoint tables verified.")

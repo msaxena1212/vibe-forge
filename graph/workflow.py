@@ -19,7 +19,7 @@ from agents.ui_specialist.agent import run_ui_specialist
 from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
-from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger
+from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_editor
 
 # ============================================================
 # LANGSMITH TRACING INTEGRATION - ADDED
@@ -138,7 +138,15 @@ def create_workflow(entry_point: str = "router"):
         }
     )
 
-    workflow.add_edge("editor", "linker")
+    # Editor routing: direct user edits → END, self-healing edits → linker
+    workflow.add_conditional_edges(
+        "editor",
+        route_editor,
+        {
+            "linker": "linker",  # Self-healing: re-audit after fix
+            "end": END           # Direct edit: done
+        }
+    )
     workflow.add_edge("chatter", END)
 
     # ============================================================
@@ -174,7 +182,7 @@ def create_workflow(entry_point: str = "router"):
 # ============================================================
 # NEW CODE / ST memory implementation: Create workflow with checkpointing
 # ============================================================
-async def create_workflow_with_memory():
+async def create_workflow_with_memory(entry_point: str = "router"):
     """
     Create LangGraph workflow WITH PostgreSQL checkpointing enabled.
 
@@ -183,9 +191,10 @@ async def create_workflow_with_memory():
     - Crash recovery (resume from last checkpoint)
     - Time-travel debugging (inspect state at any step)
     - Thread-based conversation management
+    - Configurable entry point for edit/debug/chat paths
 
     Usage:
-        workflow = await create_workflow_with_memory()
+        workflow = await create_workflow_with_memory(entry_point="editor")
         config = {"configurable": {"thread_id": project_id}}
         async for event in workflow.astream(initial_state, config):
             # Automatic checkpointing happens here
@@ -219,8 +228,8 @@ async def create_workflow_with_memory():
     workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
-    # Set entry point
-    workflow.set_entry_point("router")
+    # Set entry point (configurable for edit/debug/chat paths)
+    workflow.set_entry_point(entry_point)
 
     # Add all edges (same as create_workflow)
     workflow.add_conditional_edges(
@@ -288,7 +297,15 @@ async def create_workflow_with_memory():
         }
     )
 
-    workflow.add_edge("editor", "linker")
+    # Editor routing: direct user edits → END, self-healing edits → linker
+    workflow.add_conditional_edges(
+        "editor",
+        route_editor,
+        {
+            "linker": "linker",
+            "end": END
+        }
+    )
     workflow.add_edge("chatter", END)
 
     # ============================================================

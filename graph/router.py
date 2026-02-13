@@ -94,6 +94,26 @@ def route_assignments(state: CodebaseState) -> Literal["backend_architect", "rea
         
     return "seeker"
 
+def route_editor(state: CodebaseState) -> Literal["linker", "end"]:
+    """
+    After editor completes, decide next step:
+    - If editor was invoked by validator/compiler (self-healing loop): go to linker for re-audit
+    - If editor was invoked directly by user (edit request): go to END (skip full pipeline)
+
+    Detection: if diagnostic_report is non-empty, it means the validator/compiler
+    found issues and invoked the editor. Otherwise it's a direct user edit.
+    """
+    diagnostic = state.get("diagnostic_report", "")
+    retry_count = state.get("retry_count", 0)
+
+    if diagnostic and retry_count > 0:
+        print("[ROUTE] Editor invoked by self-healing loop. Routing to Linker for re-audit.")
+        return "linker"
+
+    print("[ROUTE] Direct user edit completed. Finishing workflow (skip full pipeline).")
+    return "end"
+
+
 def route_debugger(state: CodebaseState) -> Literal["linker", "compiler"]:
     """
     Decide where to go after a fix is applied.
