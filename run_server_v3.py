@@ -35,9 +35,13 @@ def start_server():
     )
     server = uvicorn.Server(config)
     
-    # Use the Golden Fix for Psycopg (loop_factory)
+    # Use the Golden Fix for Psycopg (loop_factory) on Windows/Python 3.11+
+    # On Linux or older Python, standard asyncio.run is sufficient
     try:
-        asyncio.run(server.serve(), loop_factory=get_selector_loop_factory())
+        if sys.platform == 'win32' and sys.version_info >= (3, 11):
+            asyncio.run(server.serve(), loop_factory=get_selector_loop_factory())
+        else:
+            asyncio.run(server.serve())
     except KeyboardInterrupt:
         print("\nServer stopped by user.")
     except Exception as e:
