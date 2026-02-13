@@ -453,8 +453,14 @@ async def generate_project(request: GenerateRequest):
                 # Standardized Chat Response
                 latest_chat = ""
                 for msg in reversed(sanitized_result.get("messages", [])):
-                    if msg["role"] == "assistant":
-                        latest_chat = msg["content"]
+                    if isinstance(msg, dict) and msg.get("role") == "assistant":
+                        latest_chat = msg.get("content", "")
+                        break
+                    elif hasattr(msg, 'type') and msg.type == "ai":
+                        latest_chat = msg.content
+                        break
+                    elif hasattr(msg, 'role') and msg.role == "assistant":
+                        latest_chat = msg.content
                         break
 
                 # ============================================================
