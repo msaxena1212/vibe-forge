@@ -9,7 +9,7 @@ class Project(SQLModel, table=True):
     description: Optional[str] = Field(default=None)
     framework: Optional[str] = Field(default="vanilla")
     status: str = Field(default="draft") # draft, generating, completed, error
-    files: Dict = Field(default={}, sa_type=JSON)
+    files: Optional[Dict] = Field(default=None, sa_type=JSON)  # Code files now stored in ChromaDB, not Supabase
     dependency_graph: Dict = Field(default={}, sa_type=JSON)
     reasoning: Optional[str] = Field(default=None)
     plan_summary: Optional[str] = Field(default=None)

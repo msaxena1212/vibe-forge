@@ -30,23 +30,36 @@ async def run_editor(state: CodebaseState):
     
     prompt_intent = f"User Intent: {user_intent}\n\nCURRENT CODEBASE:\n{file_context}"
     
-    # --- VECTOR SEARCH INTEGRATION ---
+    # --- PROJECT-SCOPED VECTOR SEARCH (ChromaDB) ---
+    project_id = state.get("project_id")
     try:
-        from utils.vector_store import VectorStore
-        # Assuming run form root, .chroma_db is in root
-        vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
-        if vs.count() > 0:
-            print(f"[Editor] Searching vector store for: {user_intent}")
-            results = vs.search(user_intent, n_results=3)
+        from utils.vector_store import code_store
+        # Prefer project-scoped retrieval for precision edits
+        if project_id and code_store.active and code_store.count(project_id) > 0:
+            print(f"[Editor] Project-scoped search in ChromaDB for: {user_intent[:80]}")
+            results = code_store.search_project(project_id, user_intent, n_results=5)
             if results:
-                context_str = "\n\n### RELEVANT CODEBASE CONTEXT:\n"
+                context_str = "\n\n### RELEVANT PROJECT CODE (from ChromaDB):\n"
                 for res in results:
-                    source = res['metadata'].get('source', 'Unknown')
-                    snippet = res['content'][:1000] 
+                    source = res['metadata'].get('path', 'Unknown')
+                    snippet = res['content'][:1500]
                     context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
-                
-                # Append to prompt intent
                 prompt_intent += context_str
+                print(f"[Editor] Retrieved {len(results)} relevant files from project collection")
+        else:
+            # Fallback: global index if project collection is empty/unavailable
+            from utils.vector_store import VectorStore
+            vs = VectorStore(collection_name="codebase_index", persist_directory="./.chroma_db")
+            if vs.count() > 0:
+                print(f"[Editor] Falling back to global vector store for: {user_intent[:80]}")
+                results = vs.search(user_intent, n_results=3)
+                if results:
+                    context_str = "\n\n### RELEVANT CODEBASE CONTEXT:\n"
+                    for res in results:
+                        source = res['metadata'].get('source', 'Unknown')
+                        snippet = res['content'][:1000]
+                        context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
+                    prompt_intent += context_str
     except Exception as e:
         print(f"[Editor] Vector search skipped or failed: {e}")
     # ---------------------------------

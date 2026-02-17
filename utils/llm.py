@@ -29,10 +29,10 @@ def get_llm(model_name: str = None, agent_name: str = "planner"):
 
             with open(config_path, "r") as f:
                 config = yaml.safe_load(f)
-                model_name = config.get("models", {}).get(agent_name, "models/gemini-1.5-flash")
+                model_name = config.get("models", {}).get(agent_name, "models/gemini-2.5-pro")
         except Exception as e:
-            print(f"Warning: Could not load models.yaml, defaulting to gemini-1.5-flash. Error: {e}")
-            model_name = "models/gemini-1.5-flash"
+            print(f"Warning: Could not load models.yaml, defaulting to gemini-2.5-pro. Error: {e}")
+            model_name = "models/gemini-2.5-pro"
 
     return ChatGoogleGenerativeAI(
         model=model_name,
@@ -168,13 +168,10 @@ async def resilient_call(ainvoke_fn, messages, agent_name: str = "unknown"):
             reason = "Token limit" if is_token_limit_error(primary_error) else "Rate limit"
             print(f"[FALLBACK] {reason} exceeded for {agent_name} ({primary_error}). Trying fallback models...")
             
-            # Define fallback models in order of preference
-            # Correcting names to actual gemini models
             fallback_models = [
-                "models/gemini-2.0-flash",      # Standard fast model
-                "models/gemini-1.5-pro",        # High capacity pro model
-                "models/gemini-1.5-flash",      # Solid fallback
-                "models/gemini-2.0-flash-lite", # Lightweight
+                "models/gemini-2.5-flash",      # High context window
+                "models/gemini-2.0-flash",      # Faster, reliable fallback
+                "models/gemini-2.0-flash-lite"  # Final lightweight fallback
             ]
             
             # Remove current model from fallbacks if it's there

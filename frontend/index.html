@@ -14,6 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <!-- ============================================================ -->
     <!-- NEW CODE (VFS): VFS + WebContainer module -->
     <!-- ============================================================ -->
@@ -358,7 +359,16 @@
                         <div
                             class="p-3 text-xs font-semibold text-gray-500 uppercase tracking-wider flex justify-between items-center">
                             <span>Explorer</span>
-                            <span id="active-file-count" class="text-[10px] text-indigo-500 font-mono">0</span>
+                            <div class="flex items-center gap-2">
+                                <span id="active-file-count" class="text-[10px] text-indigo-500 font-mono">0</span>
+                                <button onclick="downloadProject()" title="Download as ZIP"
+                                    class="p-1 rounded hover:bg-white/10 text-gray-500 hover:text-indigo-400 transition-colors">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
                         <div id="file-list" class="flex-1 overflow-y-auto p-2 space-y-1">
                             <div class="text-gray-600 text-sm italic p-2 text-center mt-10">No files generated yet</div>
@@ -421,7 +431,8 @@
                                 <div id="preview-url-display"
                                     class="text-[10px] font-mono text-gray-400 truncate max-w-md"></div>
                             </div>
-                            <iframe id="preview-frame" class="flex-1 w-full border-none bg-white"></iframe>
+                            <iframe id="preview-frame" name="preview-frame"
+                                class="flex-1 w-full border-none bg-white"></iframe>
                         </div>
 
                         <!-- Graph State View -->
@@ -441,8 +452,7 @@
                                 class="h-10 border-b border-white/5 flex items-center px-4 justify-between bg-black/20 flex-shrink-0">
                                 <div class="flex items-center gap-2">
                                     <div id="terminal-status-dot" class="w-2 h-2 rounded-full bg-gray-500"></div>
-                                    <span
-                                        class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">WebContainer
+                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Sandpack
                                         Terminal</span>
                                 </div>
                                 <button onclick="clearTerminal()"
@@ -487,10 +497,11 @@
             console.log("Vibe-LangGraph Frontend Initialized (VFS Mode)");
             loadProjectHistory();
 
-            // Initialize VFS
+            // Initialize VFS with Sandpack
             try {
                 vfsCoordinator = new VFSCoordinator();
-                await vfsCoordinator.init();
+                const previewIframe = document.getElementById('preview-frame');
+                await vfsCoordinator.init(previewIframe);
 
                 // Wire up UI callbacks
                 vfsCoordinator.onFileReceived = (path, agent) => {
@@ -498,23 +509,16 @@
                 };
 
                 vfsCoordinator.onCompileStart = () => {
-                    appendTerminalLine('[compile] WebContainer compilation starting...');
+                    appendTerminalLine('[compile] Sandpack bundling starting...');
                     const dot = document.getElementById('terminal-status-dot');
                     if (dot) dot.className = 'w-2 h-2 rounded-full bg-yellow-500 animate-pulse';
                 };
 
-                vfsCoordinator.onCompileComplete = (url) => {
-                    appendTerminalLine(`[compile] Dev server ready: ${url}`);
+                vfsCoordinator.onCompileComplete = () => {
+                    appendTerminalLine('[compile] Sandpack preview ready.');
                     const dot = document.getElementById('terminal-status-dot');
                     if (dot) dot.className = 'w-2 h-2 rounded-full bg-green-500';
-
-                    // Update preview iframe
-                    const frame = document.getElementById('preview-frame');
-                    if (frame) {
-                        frame.removeAttribute('srcdoc');
-                        frame.src = url;
-                    }
-                    document.getElementById('preview-url-display').textContent = `WebContainer: ${url}`;
+                    document.getElementById('preview-url-display').textContent = 'Sandpack Preview';
                 };
 
                 vfsCoordinator.onCompileError = (error) => {
@@ -527,9 +531,9 @@
                     appendTerminalLine(line);
                 };
 
-                console.log('[VFS] VFSCoordinator initialized successfully.');
+                console.log('[VFS] VFSCoordinator initialized with Sandpack.');
             } catch (e) {
-                console.warn('[VFS] VFS initialization failed (WebContainers may not be supported):', e);
+                console.warn('[VFS] VFS initialization failed:', e);
             }
         });
         // ============================================================
@@ -596,32 +600,70 @@
             updateLoaderText("Loading project snapshot...");
             try {
                 // ============================================================
-                // NEW CODE (VFS): Try loading files from IndexedDB first
+                // Step 1: Clear IndexedDB to prevent overpopulation
+                // Each project switch wipes the previous project's files
                 // ============================================================
-                let vfsFiles = null;
                 if (vfsCoordinator) {
                     try {
-                        vfsFiles = await vfsCoordinator.loadProject(id);
-                        if (vfsFiles && Object.keys(vfsFiles).length > 0) {
-                            console.log(`[VFS] Loaded ${Object.keys(vfsFiles).length} files from IndexedDB`);
-                        } else {
-                            vfsFiles = null;
+                        // Clear ALL files from IndexedDB (clean slate)
+                        if (currentProjectId && currentProjectId !== id) {
+                            await vfsCoordinator.deleteProject(currentProjectId);
+                            console.log(`[VFS] Cleared IndexedDB for previous project: ${currentProjectId}`);
                         }
+                        // Teardown Sandpack client for clean project switch
+                        vfsCoordinator.teardown();
+                        console.log('[VFS] Torn down Sandpack for clean project switch');
                     } catch (e) {
-                        console.warn('[VFS] IndexedDB load failed, falling back to DB:', e);
+                        console.warn('[VFS] IndexedDB/Sandpack cleanup failed:', e);
                     }
                 }
                 // ============================================================
 
+                // ============================================================
+                // Step 2: Fetch project metadata from Supabase
+                // ============================================================
                 const response = await fetch('/api/v1/projects');
                 const projects = await response.json();
                 const data = projects.find(p => p.id === id);
 
                 if (data) {
                     currentProjectId = id;
-                    // VFS: Prefer IndexedDB files, fallback to DB files
-                    currentFiles = (vfsFiles && Object.keys(vfsFiles).length > 0) ? vfsFiles : (data.files || {});
                     lastState = data;
+
+                    // ============================================================
+                    // Step 3: Fetch code files from ChromaDB via API
+                    // ============================================================
+                    let chromaFiles = {};
+                    try {
+                        const filesResp = await fetch(`/api/v1/projects/${id}/files`);
+                        if (filesResp.ok) {
+                            const filesData = await filesResp.json();
+                            chromaFiles = filesData.files || {};
+                            console.log(`[ChromaDB] Loaded ${Object.keys(chromaFiles).length} files from ChromaDB`);
+                        }
+                    } catch (e) {
+                        console.warn('[ChromaDB] File fetch failed:', e);
+                    }
+
+                    currentFiles = chromaFiles;
+                    // ============================================================
+
+                    // ============================================================
+                    // Step 4: Populate IndexedDB with ChromaDB files
+                    // ============================================================
+                    if (vfsCoordinator && Object.keys(currentFiles).length > 0) {
+                        try {
+                            for (const [path, fileData] of Object.entries(currentFiles)) {
+                                const content = typeof fileData === 'string' ? fileData : (fileData.content || '');
+                                const agent = (fileData && fileData.lastEditedBy) || 'loaded';
+                                await vfsCoordinator.vfsStore.saveFile(id, path, content, { agent });
+                            }
+                            console.log(`[VFS] Populated IndexedDB with ${Object.keys(currentFiles).length} files`);
+                        } catch (e) {
+                            console.warn('[VFS] IndexedDB populate failed:', e);
+                        }
+                    }
+                    // ============================================================
 
                     // Update UI
                     const updateStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -639,7 +681,15 @@
 
                     toggleSidebarView('chat');
 
-                    if (currentFiles && Object.keys(currentFiles).some(p => p.endsWith('.html'))) {
+                    // Trigger Sandpack preview if we have React/Node files
+                    const hasPackageJson = currentFiles && currentFiles['package.json'];
+                    if (hasPackageJson && vfsCoordinator && !vfsCoordinator.isCompiling) {
+                        console.log('[loadProject] Triggering Sandpack preview for loaded project');
+                        vfsCoordinator.handleCompileSignal(id).catch(e => {
+                            console.error('[loadProject] Compile failed:', e);
+                        });
+                        switchTab('terminal');
+                    } else if (currentFiles && Object.keys(currentFiles).some(p => p.endsWith('.html'))) {
                         syncPreview();
                     }
 
@@ -661,17 +711,28 @@
                 const history = document.getElementById('chat-history');
                 history.innerHTML = '';
 
-                if (messages && messages.length > 0) {
+                if (messages && Array.isArray(messages) && messages.length > 0) {
                     messages.forEach(msg => {
-                        addMessage(msg.role, msg.content);
+                        if (msg.role && msg.content) {
+                            addMessage(msg.role, msg.content);
+                        }
                     });
+                    console.log(`[Chat] Loaded ${messages.length} messages from DB`);
                 } else {
-                    const pResp = await fetch('/api/v1/projects');
-                    const projects = await pResp.json();
-                    const data = projects.find(p => p.id === projectId);
-                    if (data) {
-                        addMessage('user', data.user_intent);
-                        addMessage('assistant', "Project loaded. You can continue our conversation here.");
+                    // Fallback: reconstruct from project metadata for older projects
+                    console.log('[Chat] No messages in DB, using project metadata fallback');
+                    if (lastState && lastState.user_intent) {
+                        addMessage('user', lastState.user_intent);
+                        // Use stored reasoning/plan if available for a richer fallback
+                        if (lastState.reasoning || lastState.plan_summary) {
+                            let fallbackText = '';
+                            if (lastState.reasoning) fallbackText += `## Architect Reasoning\n${lastState.reasoning}\n\n`;
+                            if (lastState.plan_summary) fallbackText += `## Technical Plan\n${lastState.plan_summary}\n\n`;
+                            fallbackText += "Project loaded from history. You can continue building from here.";
+                            addMessage('assistant', fallbackText);
+                        } else {
+                            addMessage('assistant', "Project loaded. You can continue our conversation here.");
+                        }
                     }
                 }
             } catch (e) {
@@ -679,7 +740,19 @@
             }
         }
 
-        function createNewChat() {
+        async function createNewChat() {
+            // Clear IndexedDB and Sandpack for current project before resetting
+            if (vfsCoordinator) {
+                try {
+                    if (currentProjectId) {
+                        await vfsCoordinator.deleteProject(currentProjectId);
+                        console.log(`[VFS] Cleared IndexedDB for project: ${currentProjectId}`);
+                    }
+                    vfsCoordinator.teardown();
+                } catch (e) {
+                    console.warn('[VFS] Cleanup failed:', e);
+                }
+            }
             currentProjectId = null;
             currentFiles = {};
             lastState = {};
@@ -738,264 +811,54 @@
                 return;
             }
 
-            // ============================================================
-            // NEW CODE (VFS): Check WebContainer dev server first
-            // ============================================================
-            if (vfsCoordinator) {
-                const wcUrl = vfsCoordinator.getPreviewURL();
-                if (wcUrl) {
-                    console.log("[VFS] Using WebContainer dev server for preview:", wcUrl);
-                    frame.removeAttribute('srcdoc');
-                    frame.src = wcUrl;
-                    document.getElementById('preview-url-display').textContent = `WebContainer: ${wcUrl}`;
-
-                    const btnNewTab = document.getElementById('btn-open-new-tab');
-                    if (btnNewTab) {
-                        btnNewTab.href = wcUrl;
-                        btnNewTab.classList.remove('hidden');
-                    }
-                    return;
-                }
-
-                // WebContainer exists but dev server not ready yet — show status
-                if (vfsCoordinator.isCompiling) {
-                    frame.removeAttribute('src');
-                    frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #a5b4fc; background: #0a0a0f; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">' +
-                        '<div style="width: 40px; height: 40px; border: 3px solid rgba(99,102,241,0.3); border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite;"></div>' +
-                        '<h3 style="margin-top: 20px; color: #818cf8;">WebContainer Compiling...</h3>' +
-                        '<p style="color: #6b7280; font-size: 13px; margin-top: 8px;">Running npm install and starting dev server.</p>' +
-                        '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Check the Terminal tab for build progress.</p>' +
-                        '<style>@keyframes spin { to { transform: rotate(360deg); } }</style>' +
-                        '</div>';
-                    document.getElementById('preview-url-display').textContent = 'WebContainer: Compiling...';
-                    return;
-                }
+            // If Sandpack is active, it manages the iframe — don't interfere
+            if (vfsCoordinator && vfsCoordinator.sandpackManager && vfsCoordinator.sandpackManager.isActive()) {
+                document.getElementById('preview-url-display').textContent = 'Sandpack Preview';
+                return;
             }
-            // ============================================================
 
-            const isReact = currentFiles['package.json'] || Object.keys(currentFiles).some(f => f.endsWith('.jsx'));
-
-            if (isReact) {
-                // Show a waiting message instead of the broken Babel fallback
-                const crossOriginOk = window.crossOriginIsolated;
-                let statusMsg = '';
-                if (!crossOriginOk) {
-                    statusMsg = '<p style="color: #f87171; font-size: 13px; margin-top: 12px;">Cross-origin isolation is not enabled.</p>' +
-                        '<p style="color: #6b7280; font-size: 11px; margin-top: 4px;">The server must send COOP/COEP headers for WebContainers to work.</p>';
-                } else {
-                    statusMsg = '<p style="color: #6b7280; font-size: 13px; margin-top: 12px;">WebContainer will start after code generation completes.</p>' +
-                        '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Check the Terminal tab for status.</p>';
-                }
-
+            // Sandpack is bundling — show loading spinner
+            if (vfsCoordinator && vfsCoordinator.isCompiling) {
                 frame.removeAttribute('src');
                 frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #a5b4fc; background: #0a0a0f; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">' +
-                    '<h3 style="color: #818cf8;">Preview Waiting for WebContainer</h3>' +
-                    statusMsg +
+                    '<div style="width: 40px; height: 40px; border: 3px solid rgba(99,102,241,0.3); border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite;"></div>' +
+                    '<h3 style="margin-top: 20px; color: #818cf8;">Sandpack Bundling...</h3>' +
+                    '<p style="color: #6b7280; font-size: 13px; margin-top: 8px;">Transpiling and bundling your React project.</p>' +
+                    '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Check the Terminal tab for build progress.</p>' +
+                    '<style>@keyframes spin { to { transform: rotate(360deg); } }</style>' +
                     '</div>';
-                document.getElementById('preview-url-display').textContent = 'Waiting for WebContainer...';
+                document.getElementById('preview-url-display').textContent = 'Sandpack: Bundling...';
+                return;
+            }
+
+            // Static HTML projects can be rendered inline
+            const htmlFile = currentFiles['index.html'];
+            if (htmlFile) {
+                frame.removeAttribute('src');
+                const content = typeof htmlFile === 'string' ? htmlFile : htmlFile.content;
+                frame.srcdoc = content;
+                document.getElementById('preview-url-display').textContent = 'Static HTML Preview';
+                return;
+            }
+
+            // React project but not compiled yet
+            const isReact = currentFiles['package.json'] || Object.keys(currentFiles).some(f => f.endsWith('.jsx'));
+            if (isReact) {
+                frame.removeAttribute('src');
+                frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #a5b4fc; background: #0a0a0f; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">' +
+                    '<h3 style="color: #818cf8;">Preview Waiting</h3>' +
+                    '<p style="color: #6b7280; font-size: 13px; margin-top: 12px;">Sandpack preview will start after code generation completes.</p>' +
+                    '<p style="color: #4b5563; font-size: 11px; margin-top: 4px;">Click Run to compile manually.</p>' +
+                    '</div>';
+                document.getElementById('preview-url-display').textContent = 'Waiting for compilation...';
             } else {
-                // Static HTML projects can be rendered inline
-                const htmlFile = currentFiles['index.html'];
-                if (htmlFile) {
-                    frame.removeAttribute('src');
-                    frame.srcdoc = htmlFile.content;
-                    document.getElementById('preview-url-display').textContent = 'Static HTML Preview';
-                } else {
-                    frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #666;"><h3>No Preview Available</h3><p>Waiting for WebContainer compilation...</p></div>';
-                }
+                frame.srcdoc = '<div style="font-family: sans-serif; padding: 40px; text-align: center; color: #666;"><h3>No Preview Available</h3><p>Generate a project first.</p></div>';
             }
 
             const btnNewTab = document.getElementById('btn-open-new-tab');
             if (btnNewTab) btnNewTab.classList.add('hidden');
         }
 
-        async function generateClientSidePreview(files) {
-            let cssContent = '';
-            Object.keys(files).forEach(path => {
-                if (path.endsWith('.css')) {
-                    cssContent += `\n/* ${path} */\n${files[path].content}`;
-                }
-            });
-
-            const modules = {};
-
-            // Helper to normalize paths
-            const getFile = (path) => {
-                const cleanPath = path.replace('./', '').replace('/', '');
-                if (files[cleanPath]) return files[cleanPath];
-                if (files[`src/${cleanPath}`]) return files[`src/${cleanPath}`];
-                const found = Object.keys(files).find(k => k.endsWith(cleanPath));
-                if (found) return files[found];
-                return null;
-            };
-
-            for (const path of Object.keys(files)) {
-                if (path.endsWith('.js') || path.endsWith('.jsx')) {
-                    const content = files[path].content;
-                    modules[path] = content;
-                }
-            }
-
-            // ENTRY POINT DETECTION STRATEGY
-            // 1. Look for standard Vite entry points (main.jsx, index.jsx) in src/
-            // 2. Fallback to App.jsx if no entry point found (legacy mode)
-            let entryCode = '';
-            let isEntryPoint = false;
-
-            const possibleEntries = ['src/main.jsx', 'src/index.jsx', 'src/main.js', 'src/index.js'];
-            for (const entry of possibleEntries) {
-                if (files[entry]) {
-                    entryCode = files[entry].content;
-                    isEntryPoint = true;
-                    console.log(`[Preview] Found entry point: ${entry}`);
-                    break;
-                }
-            }
-
-            // Fallback: Try to find App.jsx and manually mount it
-            if (!entryCode) {
-                console.warn("[Preview] No standard entry point found. Falling back to App.jsx discovery.");
-                const appFiles = ['App.jsx', 'src/App.jsx', 'App.js', 'src/App.js'];
-                for (const entry of appFiles) {
-                    if (files[entry]) {
-                        // Create a synthetic entry point that mounts App
-                        entryCode = `
-                            import App from './${entry}';
-                            const root = ReactDOM.createRoot(document.getElementById('root'));
-                            root.render(<App />);
-                        `;
-                        isEntryPoint = false; // It's a synthetic entry
-                        break;
-                    }
-                }
-            }
-
-            if (!entryCode) {
-                entryCode = 'console.error("No entry point (main.jsx/index.jsx) or App.jsx found.");';
-                // Try finding ANY component to render? No, that's too risky.
-            }
-
-            // Escape code for injection
-            const safeEntryCode = entryCode
-                .replace(/\\/g, '\\\\')
-                .replace(/`/g, '\\`')
-                .replace(/\$/g, '\\$');
-
-            const safeModules = JSON.stringify(modules).replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
-
-            return `
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8" />
-    <script src="https://cdn.tailwindcss.com"><\/script>
-    <script src="https://unpkg.com/react@18/umd/react.development.js"><\/script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"><\/script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"><\/script>
-    <script src="https://unpkg.com/react-router-dom@6/dist/umd/react-router-dom.development.js"><\/script>
-    <script src="https://unpkg.com/framer-motion@11/dist/framer-motion.js"><\/script>
-    <script src="https://unpkg.com/lucide@latest"><\/script>
-    <style>${cssContent}</style>
-    <script>
-        window.error_reported = false;
-        window.onerror = function(msg, url, line, col, error) {
-            if (window.error_reported) return;
-            window.error_reported = true;
-            console.error("Preview Crash:", msg);
-
-            // ============================================================
-            // OLD CODE (Pre-VFS): Report error to server for self-healing
-            // VFS: Self-healing disabled. This is a fallback preview only.
-            // ============================================================
-            // fetch('/api/v1/projects/' + "${currentProjectId}" + '/report_error', {
-            //     method: 'POST',
-            //     headers: { 'Content-Type': 'application/json' },
-            //     body: JSON.stringify({ error: msg, stack: error ? error.stack : '', context: "Preview Runtime Crash at line " + line })
-            // }).catch(e => console.log("Failed to report error:", e));
-            // ============================================================
-
-            document.body.innerHTML = '<div style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); color:white; display:flex; flex-direction:column; align-items:center; justify-content:center; font-family:sans-serif; z-index:9999;">' +
-                '<h2 style="color:#ef4444; margin-bottom:10px;">Preview Error</h2>' +
-                '<p style="color:#9ca3af; margin-bottom:20px;">' + msg + '</p>' +
-                '<p style="color:#6b7280; font-size:12px;">This is a simplified fallback preview. For full preview, WebContainers must be enabled.</p>' +
-                '</div>';
-        };
-        window.addEventListener('unhandledrejection', function(event) {
-            window.onerror(event.reason.message || event.reason, null, null, null, event.reason);
-        });
-    <\/script>
-    </head>
-
-    <body>
-        <div id="root"></div>
-        <script type="text/babel" data-presets="react">
-        const { useState, useEffect, useRef, useMemo, useCallback, Suspense, createContext, useContext } = React;
-        const { HashRouter, BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useParams, useLocation } = ReactRouterDOM;
-        
-        const lucideProxy = new Proxy({}, {
-            get: (target, prop) => {
-                if (window.lucide && window.lucide[prop]) return window.lucide[prop];
-                return (props) => <span {...props}>[{prop}]</span>;
-            }
-        });
-
-        const modules = JSON.parse(\`${safeModules}\`);
-
-        const require = (path) => {
-            if (path === 'react') return React;
-            if (path === 'react-dom') return ReactDOM;
-            if (path === 'react-dom/client') return ReactDOM; // Shim for modern React
-            if (path === 'react-router-dom') return ReactRouterDOM;
-            if (path === 'framer-motion') return Motion;
-            if (path === 'lucide-react') return lucideProxy;
-            
-            let key = path.replace('./', '').replace('.jsx', '').replace('.js', '');
-            let content = null;
-            for (const k in modules) {
-                if (k.replace('.jsx', '').replace('.js', '').endsWith(key)) {
-                    content = modules[k];
-                    break;
-                }
-            }
-            // For now, simple mock for internal modules if we can't eval them properly in this simple preview
-            if(!content) return { default: () => <div>Imported: {path}</div> };
-            return { default: () => <div>Imported: {path}</div> }; 
-        };
-
-        const rewriteImports = (code) => {
-            if (!code) return '';
-            return code
-                .replace(/import\\s+React\\s+from\\s+['"]react['"];?/g, '')
-                .replace(/import\\s+\\{\\s*([^}]+)\\s*\\}\\s+from\\s+['"]([^'"]+)['"];?/g, (m, imports, path) => {
-                    return 'const { ' + imports + ' } = require(\\'' + path + '\\');';
-                })
-                .replace(/import\\s+([^\\s{}]+)\\s+from\\s+['"]([^'"]+)['"];?/g, (m, name, path) => {
-                    return 'const ' + name + ' = require(\\'' + path + '\\').default || require(\\'' + path + '\\');';
-                });
-        };
-        
-        try {
-            const entryCode = \`${safeEntryCode}\`;
-            const processedCode = rewriteImports(entryCode);
-
-            const script = Babel.transform(processedCode, { 
-                presets: ['react'],
-                filename: 'entry.jsx' // Helps Babel give better error messages
-            }).code;
-            
-            // Execute the entry point
-            eval(script);
-
-        } catch (err) {
-            console.error("Preview Execution Error:", err);
-            window.onerror(err.message, null, null, null, err);
-        }
-
-    <\/script>
-            <\/body>
-                <\/html>
-                    `;
-        }
 
         async function generateProject() {
             const input = document.getElementById('user-input');
@@ -1014,9 +877,11 @@
 
             try {
                 // ============================================================
-                // Unified Action Endpoint (Streaming)
+                // CONSOLIDATED STEP: Stream directly from /action endpoint
                 // ============================================================
-                console.log("🚀 Initiating action...");
+                console.log("📥 Initiating consolidated streaming workflow...");
+                updateLoaderText("Analyzing and executing workflow...");
+
                 const response = await fetch('/api/v1/action/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -1130,8 +995,8 @@
                 // ============================================================
                 // NEW CODE (VFS): Handle file and compile_signal events
                 // ============================================================
-            } else if (chunk.type === 'file') {
-                // Store file in IndexedDB via VFS
+            } else if (chunk.type === 'file' || chunk.type === 'file_update') {
+                // Store file in IndexedDB via VFS (supports both event types for backward compat)
                 const projectId = chunk.project_id;
                 const path = chunk.path;
                 const content = chunk.content;
@@ -1156,11 +1021,21 @@
                     });
                 }
             } else if (chunk.type === 'compile_signal') {
-                // Trigger WebContainer compilation
+                // Trigger Sandpack compilation/hot-update
                 if (vfsCoordinator) {
-                    vfsCoordinator.handleCompileSignal(chunk.project_id).catch(e => {
-                        console.error('[VFS] Compilation error:', e);
-                    });
+                    // If Sandpack is already running (edit scenario), hot-update with
+                    // in-memory currentFiles to avoid IndexedDB race condition.
+                    // currentFiles is updated synchronously by "file" events above.
+                    if (vfsCoordinator.sandpackManager && vfsCoordinator.sandpackManager.isActive() && currentFiles && Object.keys(currentFiles).length > 0) {
+                        console.log('[VFS] Hot-updating Sandpack with in-memory files (edit mode)');
+                        vfsCoordinator.sandpackManager.updateFiles(currentFiles);
+                        appendTerminalLine('[compile] Hot-update sent to Sandpack.');
+                    } else {
+                        // Fresh compilation (first load or no active client)
+                        vfsCoordinator.handleCompileSignal(chunk.project_id).catch(e => {
+                            console.error('[VFS] Compilation error:', e);
+                        });
+                    }
                     // Auto-switch to terminal tab to show build progress
                     switchTab('terminal');
                 }
@@ -1379,7 +1254,7 @@
         }
 
         // ============================================================
-        // NEW CODE (VFS): Terminal helpers for WebContainer build logs
+        // Terminal helpers for Sandpack build logs
         // ============================================================
         function appendTerminalLine(line) {
             const terminal = document.getElementById('terminal-content');
@@ -1392,8 +1267,8 @@
         function clearTerminal() {
             const terminal = document.getElementById('terminal-content');
             if (terminal) terminal.textContent = '';
-            if (vfsCoordinator && vfsCoordinator.webContainerManager) {
-                vfsCoordinator.webContainerManager.clearTerminal();
+            if (vfsCoordinator && vfsCoordinator.sandpackManager) {
+                vfsCoordinator.sandpackManager.clearTerminal();
             }
         }
 
@@ -1419,6 +1294,32 @@
                 appendTerminalLine(`[error] ${e.message}`);
             }
         }
+
+        async function downloadProject() {
+            if (!currentFiles || Object.keys(currentFiles).length === 0) {
+                addMessage('system', 'No files to download. Generate a project first.', true);
+                return;
+            }
+
+            const zip = new JSZip();
+            for (const [path, fileData] of Object.entries(currentFiles)) {
+                const content = typeof fileData === 'string' ? fileData : (fileData.content || '');
+                zip.file(path, content);
+            }
+
+            const name = (lastState && lastState.user_intent)
+                ? lastState.user_intent.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40)
+                : currentProjectId || 'project';
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${name}.zip`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
         // ============================================================
     </script>
 </body>

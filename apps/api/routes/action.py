@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from apps.api.workflow_runner import stream_generator_wrapper
+import uuid
 
 router = APIRouter()
 
@@ -13,15 +14,20 @@ class ActionRequest(BaseModel):
 @router.post("/")
 async def analyze_action(request: ActionRequest):
     """
-    Unified entry point for all user actions.
-    Runs the full workflow starting from the Router agent.
-    Returns a stream of events including status, reasoning, and results.
+    Analyzes user intent and executes the recommended workflow in a single step.
+    Consolidates intent analysis and execution into one streaming response.
     """
-    return StreamingResponse(
-        stream_generator_wrapper(
-            intent=request.query,
-            project_id=request.project_id,
-            entry_point="router"
-        ),
-        media_type="application/x-ndjson"
-    )
+    try:
+        return StreamingResponse(
+            stream_generator_wrapper(
+                intent=request.query,
+                project_id=request.project_id,
+                entry_point="router"
+            ),
+            media_type="application/x-ndjson"
+        )
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))

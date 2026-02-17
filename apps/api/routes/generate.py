@@ -149,6 +149,9 @@ async def generate_project(request: GenerateRequest):
             plan_summary = ""
             design_tokens = {}
 
+            # ChromaDB code store for persisting files
+            from utils.vector_store import code_store
+
             # Ensure a project_id exists
             active_project_id = project_id or str(uuid.uuid4())
 
@@ -178,45 +181,55 @@ async def generate_project(request: GenerateRequest):
             # NEW CODE / ST memory implementation: Load previous state from checkpoint
             # ============================================================
             if active_project_id:
-                # Retrieve previous checkpoint state
-                from utils.db import get_checkpointer
-                checkpointer = await get_checkpointer()
+                try:
+                    # Retrieve previous checkpoint state
+                    from utils.db import get_checkpointer
+                    checkpointer = await get_checkpointer()
 
-                config = {
-                    "configurable": {
-                        "thread_id": active_project_id
+                    config = {
+                        "configurable": {
+                            "thread_id": active_project_id
+                        }
                     }
-                }
 
-                # Get the latest checkpoint for this thread
-                checkpoint_tuple = await checkpointer.aget_tuple(config)
+                    # Get the latest checkpoint for this thread
+                    checkpoint_tuple = await checkpointer.aget_tuple(config)
 
-                if checkpoint_tuple and checkpoint_tuple.checkpoint:
-                    # Extract state from checkpoint
-                    checkpoint_state = checkpoint_tuple.checkpoint.get("channel_values", {})
+                    if checkpoint_tuple and checkpoint_tuple.checkpoint:
+                        # Extract state from checkpoint
+                        checkpoint_state = checkpoint_tuple.checkpoint.get("channel_values", {})
 
-                    # Load previous messages from checkpoint (preserve LangChain format)
-                    if "messages" in checkpoint_state and checkpoint_state["messages"]:
-                        messages = checkpoint_state["messages"][-20:]  # Last 20 messages
-                        print(f"[DEBUG] Loaded {len(messages)} messages from checkpoint")
+                        # Load previous messages from checkpoint (preserve LangChain format)
+                        if "messages" in checkpoint_state and checkpoint_state["messages"]:
+                            messages = checkpoint_state["messages"][-20:]  # Last 20 messages
+                            print(f"[CHECKPOINT] Loaded {len(messages)} messages from checkpoint")
 
-                    # Load other state fields from checkpoint
-                    if "files" in checkpoint_state:
-                        files = checkpoint_state.get("files", {})
-                    if "dependencyGraph" in checkpoint_state:
-                        dependency_graph = checkpoint_state.get("dependencyGraph", {})
-                    if "framework" in checkpoint_state:
-                        framework = checkpoint_state.get("framework", "react")
-                    if "design_tokens" in checkpoint_state:
-                        design_tokens = checkpoint_state.get("design_tokens", {})
-                    if "plan_summary" in checkpoint_state:
-                        plan_summary = checkpoint_state.get("plan_summary", "")
-                    if "reasoning" in checkpoint_state:
-                        reasoning = checkpoint_state.get("reasoning", "")
-                    if "total_tokens" in checkpoint_state:
-                        total_tokens = checkpoint_state.get("total_tokens", 0)
-                else:
-                    print(f"[DEBUG] No checkpoint found for thread_id: {active_project_id}")
+                        # Load other state fields from checkpoint
+                        if "files" in checkpoint_state:
+                            files = checkpoint_state.get("files", {})
+                        if "dependencyGraph" in checkpoint_state:
+                            dependency_graph = checkpoint_state.get("dependencyGraph", {})
+                        if "framework" in checkpoint_state:
+                            framework = checkpoint_state.get("framework", "react")
+                        if "design_tokens" in checkpoint_state:
+                            design_tokens = checkpoint_state.get("design_tokens", {})
+                        if "plan_summary" in checkpoint_state:
+                            plan_summary = checkpoint_state.get("plan_summary", "")
+                        if "reasoning" in checkpoint_state:
+                            reasoning = checkpoint_state.get("reasoning", "")
+                        if "total_tokens" in checkpoint_state:
+                            total_tokens = checkpoint_state.get("total_tokens", 0)
+                    else:
+                        print(f"[CHECKPOINT] No checkpoint found for thread_id: {active_project_id}")
+                except Exception as ckpt_err:
+                    print(f"[CHECKPOINT] Failed to load checkpoint (continuing without memory): {ckpt_err}")
+                    traceback.print_exc()
+                    # Reset stale checkpointer so next call gets a fresh one
+                    try:
+                        from utils.db import reset_checkpointer
+                        await reset_checkpointer()
+                    except Exception:
+                        pass
             # ============================================================
             # OLD CODE: Manual state loading from database
             # ============================================================
@@ -329,23 +342,20 @@ async def generate_project(request: GenerateRequest):
                             
                             for file_path, file_data in value.items():
                                 if isinstance(file_data, dict) and "content" in file_data:
-                                    content = file_data["content"]
-                                    import hashlib
-                                    content_hash = hashlib.md5(content.encode('utf-8')).hexdigest()
-                                    
-                                    # Only send if we haven't sent this EXACT content for this path in THIS request
-                                    if sent_hashes.get(file_path) != content_hash:
-                                        sent_hashes[file_path] = content_hash
-                                        yield json.dumps({
-                                            "type": "file",
-                                            "path": file_path,
-                                            "content": content,
-                                            "agent": file_data.get("lastEditedBy", node_name),
-                                            "project_id": active_project_id
-                                        }) + "\n"
-                            
-                            cur.update(value)
-                            final_result["files"] = cur
+                                    file_content = file_data["content"]
+                                    file_agent = file_data.get("lastEditedBy", node_name)
+                                    yield json.dumps({
+                                        "type": "file",
+                                        "path": file_path,
+                                        "content": file_content,
+                                        "agent": file_agent,
+                                        "project_id": active_project_id
+                                    }) + "\n"
+                                    # Save each file to ChromaDB as it streams
+                                    try:
+                                        code_store.save_single_file(active_project_id, file_path, file_content, file_agent)
+                                    except Exception as cs_err:
+                                        print(f"[ChromaDB] Stream save failed for {file_path}: {cs_err}")
                             # ============================================================
                         elif key == "messages":
                             cur = final_result.get("messages", [])
@@ -402,25 +412,38 @@ async def generate_project(request: GenerateRequest):
             # ============================================================
             # NEW CODE / ST memory implementation: Retrieve final state from checkpoint
             # ============================================================
-            # Get final checkpoint (automatically saved by LangGraph)
-            from utils.db import get_checkpointer
-            checkpointer = await get_checkpointer()
+            try:
+                # Get final checkpoint (automatically saved by LangGraph)
+                from utils.db import get_checkpointer
+                checkpointer = await get_checkpointer()
 
-            checkpoint_config = {"configurable": {"thread_id": active_project_id}}
-            final_checkpoint_tuple = await checkpointer.aget_tuple(checkpoint_config)
+                checkpoint_config = {"configurable": {"thread_id": active_project_id}}
+                final_checkpoint_tuple = await checkpointer.aget_tuple(checkpoint_config)
 
-            # Use checkpoint data as source of truth
-            if final_checkpoint_tuple and final_checkpoint_tuple.checkpoint:
-                checkpoint_state = final_checkpoint_tuple.checkpoint.get("channel_values", {})
-                # Sanitize checkpoint state before merging (contains raw LangChain message objects)
-                sanitized_result.update(sanitize_state(checkpoint_state))
+                # Use checkpoint data as source of truth
+                if final_checkpoint_tuple and final_checkpoint_tuple.checkpoint:
+                    checkpoint_state = final_checkpoint_tuple.checkpoint.get("channel_values", {})
+                    # Sanitize checkpoint state before merging (contains raw LangChain message objects)
+                    sanitized_result.update(sanitize_state(checkpoint_state))
+                    print(f"[CHECKPOINT] Final checkpoint retrieved for {active_project_id}")
+            except Exception as ckpt_err:
+                print(f"[CHECKPOINT] Failed to retrieve final checkpoint (non-fatal): {ckpt_err}")
 
             # ============================================================
             # NEW CODE / ST memory implementation: Save final state to BOTH checkpoint AND Project table
             # ============================================================
             # Checkpoints: Automatically saved by LangGraph (for conversation memory, crash recovery)
             # Project table: Manually saved here (for UI listing, backward compatibility)
-            new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id)
+            # Batch-save all final files to ChromaDB (ensures completeness)
+            final_files = sanitized_result.get("files", {})
+            if final_files:
+                try:
+                    code_store.save_project_files(active_project_id, final_files)
+                    print(f"[ChromaDB] Batch-saved {len(final_files)} files for project {active_project_id}")
+                except Exception as cs_err:
+                    print(f"[ChromaDB] Batch save failed: {cs_err}")
+
+            new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id, skip_chromadb=True)
             print(f"[DEBUG] Saved final snapshot to Project table: {new_project_id}")
             # ============================================================
 
@@ -431,16 +454,25 @@ async def generate_project(request: GenerateRequest):
                 # Standardized Chat Response
                 latest_chat = ""
                 for msg in reversed(sanitized_result.get("messages", [])):
-                    if msg["role"] == "assistant":
-                        latest_chat = msg["content"]
+                    if isinstance(msg, dict) and msg.get("role") == "assistant":
+                        latest_chat = msg.get("content", "")
+                        break
+                    elif hasattr(msg, 'type') and msg.type == "ai":
+                        latest_chat = msg.content
+                        break
+                    elif hasattr(msg, 'role') and msg.role == "assistant":
+                        latest_chat = msg.content
                         break
 
                 # ============================================================
                 # NEW CODE / ST memory implementation: Save chat messages to DB
                 # ============================================================
                 # Save to chat_message table for UI display when loading history
-                await store.add_chat_message(new_project_id, "user", intent)
-                await store.add_chat_message(new_project_id, "assistant", latest_chat)
+                try:
+                    await store.add_chat_message(new_project_id, "user", intent)
+                    await store.add_chat_message(new_project_id, "assistant", latest_chat or "I'm ready to help with your project!")
+                except Exception as cm_err:
+                    print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
                 # ============================================================
 
                 chat_payload = {
@@ -468,9 +500,12 @@ async def generate_project(request: GenerateRequest):
                     assistant_text += f"## 📊 Analysis Metrics\n| Metric | Value |\n| :--- | :--- |\n| **Gemini Hits** | `{calls}` |\n| **Avg Tokens/Hit** | `{avg}` |\n| **Total Cost (Est)** | `${round(total * 0.00000015, 6)}` |\n\n"
                     assistant_text += f"### Granular Usage\n| Agent | Tokens |\n| :--- | :--- |\n{rows}\n| **Total** | **{total}** |\n\n"
                 assistant_text += "I've updated your workspace. View the files and preview to see the results."
-                
-                await store.add_chat_message(new_project_id, "user", intent)
-                await store.add_chat_message(new_project_id, "assistant", assistant_text)
+
+                try:
+                    await store.add_chat_message(new_project_id, "user", intent)
+                    await store.add_chat_message(new_project_id, "assistant", assistant_text)
+                except Exception as cm_err:
+                    print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
                 
                 sanitized_result["project_id"] = new_project_id
                 sanitized_result["assistant_response"] = assistant_text

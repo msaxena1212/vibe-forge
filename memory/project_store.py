@@ -1,6 +1,7 @@
 from sqlmodel import select
 from typing import Dict, Any, Optional, List
 from datetime import datetime
+import uuid
 import os
 from utils.db import get_db_engine
 from memory.models import Project, ChatMessage
@@ -19,22 +20,33 @@ class ProjectStore:
             )
         return self._session_maker
 
-    def async_session(self):
-        # We need to return an async context manager, but we need to await get_session_maker first.
-        # This is tricky because __call__ or property cannot be async easily in this pattern.
-        # We will change the usage pattern in methods to await get_session_maker()
-        pass
-
-    async def save_snapshot(self, user_intent: str, state: Dict[str, Any], project_id: Optional[str] = None) -> str:
+    async def save_snapshot(self, user_intent: str, state: Dict[str, Any], project_id: Optional[str] = None, skip_chromadb: bool = False) -> str:
+        """
+        Save project metadata to Supabase (conversation history, tokens, plan, etc.).
+        Code files are NOT saved here — they go to ChromaDB via CodeStore.
+        Pass skip_chromadb=True if the caller already saved files to ChromaDB.
+        """
         session_maker = await self.get_session_maker()
+        actual_project_id = project_id if project_id else str(uuid.uuid4())
+
+        # Save files to ChromaDB (skip if caller already handled it, e.g. generate.py)
+        if not skip_chromadb:
+            files = state.get("files", {})
+            if files:
+                try:
+                    from utils.vector_store import code_store
+                    code_store.save_project_files(actual_project_id, files)
+                except Exception as e:
+                    print(f"[ProjectStore] ChromaDB save failed (non-blocking): {e}")
+
         async with session_maker() as session:
             if project_id:
                 statement = select(Project).where(Project.id == project_id)
                 result = await session.execute(statement)
                 project = result.scalar_one_or_none()
-                
+
                 if project:
-                    project.files = state.get("files", {})
+                    # Update existing — no files in Supabase
                     project.dependency_graph = state.get("dependencyGraph", {})
                     project.total_tokens = state.get("total_tokens", 0)
                     project.token_usage = state.get("token_usage", {})
@@ -50,14 +62,14 @@ class ProjectStore:
                     await session.commit()
                     return project.id
 
-            # Create new if no ID or ID not found
+            # Create new project record — no files in Supabase
             project = Project(
-                id=project_id if project_id else str(uuid.uuid4()),
+                id=actual_project_id,
                 user_intent=user_intent,
-                description=state.get("plan", {}).get("plan_summary"),
+                description=state.get("plan", {}).get("plan_summary") if isinstance(state.get("plan"), dict) else state.get("plan_summary"),
                 framework=state.get("framework", "vanilla"),
                 status="completed",
-                files=state.get("files", {}),
+                files=None,  # Code files stored in ChromaDB
                 dependency_graph=state.get("dependencyGraph", {}),
                 total_tokens=state.get("total_tokens", 0),
                 token_usage=state.get("token_usage", {}),
@@ -102,51 +114,29 @@ class ProjectStore:
             return result.scalars().all()
 
     async def get_latest(self, project_id: str) -> Optional[Dict]:
+        """
+        Load project metadata from Supabase + code files from ChromaDB.
+        """
         session_maker = await self.get_session_maker()
         async with session_maker() as session:
             statement = select(Project).where(Project.id == project_id)
             result = await session.execute(statement)
             project = result.scalar_one_or_none()
-            
-            if project:
-                # ============================================================
-                # OLD CODE (Pre-VFS): ACTIVE SYNC - Read from disk to merge with DB
-                # VFS: Files are now stored in browser IndexedDB. No server disk.
-                # ============================================================
-                # disk_files = {}
-                # project_path = os.path.abspath(f"frontend/p/{project_id}")
-                #
-                # if os.path.exists(project_path):
-                #     for root, _, files in os.walk(project_path):
-                #         if "node_modules" in root or ".git" in root or "dist" in root or ".next" in root:
-                #             continue
-                #
-                #         for file in files:
-                #             if file.endswith(('.png', '.jpg', '.jpeg', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.eot')):
-                #                 continue
-                #
-                #             full_path = os.path.join(root, file)
-                #             rel_path = os.path.relpath(full_path, project_path).replace("\\", "/")
-                #
-                #             try:
-                #                 with open(full_path, "r", encoding="utf-8") as f:
-                #                     content = f.read()
-                #                     disk_files[rel_path] = {
-                #                         "content": content,
-                #                         "language": rel_path.split('.')[-1]
-                #                     }
-                #             except Exception:
-                #                 pass # Skip binary or unreadable files
-                #
-                # # Merge: Disk takes precedence over DB
-                # merged_files = {**project.files, **disk_files}
-                # ============================================================
 
-                # NEW CODE (VFS): DB-only file loading (no disk merge)
-                merged_files = project.files
+            if project:
+                # Load code files from ChromaDB
+                files = {}
+                try:
+                    from utils.vector_store import code_store
+                    files = code_store.load_project_files(project_id)
+                except Exception as e:
+                    print(f"[ProjectStore] ChromaDB load failed: {e}")
+                    # Fallback to Supabase files if they exist (migration period)
+                    if project.files:
+                        files = project.files
 
                 return {
-                    "files": merged_files,
+                    "files": files,
                     "dependencyGraph": project.dependency_graph,
                     "userIntent": project.user_intent,
                     "framework": project.framework,
