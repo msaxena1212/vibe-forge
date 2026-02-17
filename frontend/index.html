@@ -1296,70 +1296,80 @@
                 return;
             }
 
-            // Sandpack preview: build a full-screen page using DOM APIs
-            // (Avoids <script> string escaping issues entirely)
+            // Sandpack preview: open a standalone blob page that boots its own client
             if (!currentFiles || Object.keys(currentFiles).length === 0) {
                 addMessage('system', 'No files to preview.', true);
                 return;
             }
 
-            const win = window.open('', '_blank');
+            const sm = vfsCoordinator && vfsCoordinator.sandpackManager;
+            if (!sm) {
+                addMessage('system', 'Preview engine is not ready yet. Please try again.', true);
+                return;
+            }
+
+            const sandpackFiles = sm._convertFiles(currentFiles);
+            const deps = sm._extractDependencies(currentFiles);
+            const filesJson = JSON.stringify(sandpackFiles).replace(/</g, '\\u003c');
+            const depsJson = JSON.stringify(deps).replace(/</g, '\\u003c');
+
+            const moduleCode = [
+                "import { loadSandpackClient } from 'https://esm.sh/@codesandbox/sandpack-client';",
+                '(async function () {',
+                '  const loading = document.getElementById("loading");',
+                '  const frame = document.getElementById("preview");',
+                '  try {',
+                '    const files = ' + filesJson + ';',
+                '    const dependencies = ' + depsJson + ';',
+                '    loading.style.display = "none";',
+                '    frame.style.display = "block";',
+                '    await loadSandpackClient(',
+                '      frame,',
+                '      { files, dependencies, entry: "/src/index.js", template: "react" },',
+                '      { externalResources: ["https://cdn.tailwindcss.com"], showOpenInCodeSandbox: false, showErrorScreen: true, showLoadingScreen: true }',
+                '    );',
+                '  } catch (e) {',
+                '    loading.innerHTML = "<p style=\\"color:#ef4444;font-family:system-ui,sans-serif\\">Failed to load preview: " + (e && e.message ? e.message : e) + "</p>";',
+                '  }',
+                '})();'
+            ].join('\n');
+
+            const scriptBlob = new Blob([moduleCode], { type: 'text/javascript' });
+            const scriptUrl = URL.createObjectURL(scriptBlob);
+
+            const html = [
+                '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+                '<title>Preview</title>',
+                '<style>',
+                '*{margin:0;padding:0;box-sizing:border-box}',
+                'html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0f}',
+                'iframe{width:100%;height:100%;border:none;display:none}',
+                '#loading{display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif;color:#818cf8;flex-direction:column;gap:16px}',
+                '.spinner{width:40px;height:40px;border:3px solid rgba(99,102,241,.3);border-top-color:#6366f1;border-radius:50%;animation:spin 1s linear infinite}',
+                '@keyframes spin{to{transform:rotate(360deg)}}',
+                '</style></head><body>',
+                '<div id="loading"><div class="spinner"></div><p>Loading full-screen preview...</p></div>',
+                '<iframe id="preview"></iframe>',
+                '<scr' + 'ipt type="module" src="' + scriptUrl + '"></scr' + 'ipt>',
+                '</body></html>'
+            ].join('');
+
+            const pageBlob = new Blob([html], { type: 'text/html' });
+            const pageUrl = URL.createObjectURL(pageBlob);
+            const win = window.open(pageUrl, '_blank');
             if (!win) {
+                URL.revokeObjectURL(scriptUrl);
+                URL.revokeObjectURL(pageUrl);
                 addMessage('system', 'Pop-up blocked. Please allow pop-ups for this site.', true);
                 return;
             }
 
-            // Write minimal shell — no script tags in the string
-            win.document.write('<!DOCTYPE html><html><head><title>Preview</title></head><body></body></html>');
-            win.document.close();
-
-            // Style
-            const style = win.document.createElement('style');
-            style.textContent = [
-                '*{margin:0;padding:0;box-sizing:border-box}',
-                'html,body{width:100%;height:100%;overflow:hidden}',
-                'iframe{width:100%;height:100%;border:none}',
-                '#loading{display:flex;align-items:center;justify-content:center;height:100vh;',
-                'font-family:system-ui,sans-serif;color:#818cf8;background:#0a0a0f;flex-direction:column;gap:16px}',
-                '.spinner{width:40px;height:40px;border:3px solid rgba(99,102,241,.3);',
-                'border-top-color:#6366f1;border-radius:50%;animation:spin 1s linear infinite}',
-                '@keyframes spin{to{transform:rotate(360deg)}}'
-            ].join('');
-            win.document.head.appendChild(style);
-
-            // Loading indicator
-            const loadingDiv = win.document.createElement('div');
-            loadingDiv.id = 'loading';
-            loadingDiv.innerHTML = '<div class="spinner"></div><p>Loading full-screen preview...</p>';
-            win.document.body.appendChild(loadingDiv);
-
-            // Preview iframe
-            const previewFrame = win.document.createElement('iframe');
-            previewFrame.style.display = 'none';
-            win.document.body.appendChild(previewFrame);
-
-            // Prepare Sandpack data from current project files
-            const sm = vfsCoordinator.sandpackManager;
-            const sandpackFiles = sm._convertFiles(currentFiles);
-            const deps = sm._extractDependencies(currentFiles);
-
-            // Load Sandpack client and initialize in the new window's iframe
-            import('https://esm.sh/@codesandbox/sandpack-client').then(async (mod) => {
-                if (win.closed) return;
-                loadingDiv.style.display = 'none';
-                previewFrame.style.display = 'block';
-                await mod.loadSandpackClient(
-                    previewFrame,
-                    { files: sandpackFiles, dependencies: deps, entry: '/src/index.js', template: 'react' },
-                    { externalResources: ['https://cdn.tailwindcss.com'], showOpenInCodeSandbox: false, showErrorScreen: true, showLoadingScreen: true }
-                );
-            }).catch(function(e) {
-                if (!win.closed) {
-                    loadingDiv.innerHTML = '<p style="color:#ef4444">Failed to load preview: ' + e.message + '</p>';
-                }
-            });
+            // Revoke object URLs after the new tab has loaded resources.
+            setTimeout(() => {
+                URL.revokeObjectURL(scriptUrl);
+                URL.revokeObjectURL(pageUrl);
+            }, 60000);
         }
-
         async function manualCompile() {
             if (!currentProjectId) {
                 addMessage('system', 'No project loaded. Generate a project first.', true);
