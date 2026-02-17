@@ -247,6 +247,8 @@ from dotenv import load_dotenv
 # psycopg imports AFTER loop fix
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
+import socket
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 # ============================================================
 # Load ENV
@@ -339,17 +341,29 @@ async def init_checkpointer():
 
     print("[INFO] Initializing LangGraph checkpointer tables...")
 
-    try:
-        async with await AsyncConnection.connect(
-            PSYCOPG_URL,
-            autocommit=True,
-            row_factory=dict_row,
-            prepare_threshold=None,  # Disable prepared statements entirely
-        ) as conn:
-            checkpointer = AsyncPostgresSaver(conn)
-            await checkpointer.setup()
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        retry=retry_if_exception_type((socket.gaierror, ConnectionRefusedError, TimeoutError)),
+        reraise=True
+    )
+    async def _setup_with_retry():
+        try:
+            async with await AsyncConnection.connect(
+                PSYCOPG_URL,
+                autocommit=True,
+                row_factory=dict_row,
+                prepare_threshold=None,
+            ) as conn:
+                checkpointer = AsyncPostgresSaver(conn)
+                await checkpointer.setup()
+                print("[SUCCESS] Checkpointer tables initialized via setup()")
+        except socket.gaierror:
+            print("[DB ERROR] 🌐 DNS Resolution Failed. Check your internet connection or Supabase host.")
+            raise
 
-            print("[SUCCESS] Checkpointer tables initialized via setup()")
+    try:
+        await _setup_with_retry()
 
     except Exception as e:
         error_str = str(e).lower()
@@ -495,10 +509,24 @@ async def get_checkpointer():
             open=False,
         )
 
-        await _checkpointer_pool.open()
+        @retry(
+            stop=stop_after_attempt(5),
+            wait=wait_exponential(multiplier=1, min=1, max=15),
+            retry=retry_if_exception_type((socket.gaierror, ConnectionRefusedError, TimeoutError)),
+            before_sleep=lambda retry_state: print(f"[DB] Connection failed (Attempt {retry_state.attempt_number}). Retrying in {retry_state.next_action.sleep}s..."),
+            reraise=True
+        )
+        async def _open_pool():
+            try:
+                await _checkpointer_pool.open()
+            except socket.gaierror:
+                print("[DB ERROR] 🌐 DNS Lookup failed for Supabase. Retrying pool open...")
+                raise
+
+        await _open_pool()
 
         _checkpointer = AsyncPostgresSaver(_checkpointer_pool)
-        print("[DB] Checkpointer using AsyncConnectionPool (prepare_threshold=0)")
+        print("[DB] Checkpointer using AsyncConnectionPool (prepare_threshold=None)")
         return _checkpointer
 
     except ImportError:

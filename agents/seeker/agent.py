@@ -27,7 +27,7 @@ async def run_seeker(state: CodebaseState):
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="seeker")
     content = response.content
     
     findings = []

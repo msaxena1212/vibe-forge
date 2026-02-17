@@ -53,9 +53,7 @@ async def run_planner(state: CodebaseState):
     try:
         from utils.vector_store import code_store
         project_id = state.get("project_id", "")
-        # Search within the current project's code in ChromaDB
         if project_id and code_store.active and code_store.count(project_id) > 0:
-            print(f"[Planner] Searching project {project_id} code for: {user_intent}")
             results = code_store.search_project(project_id, user_intent, n_results=3)
             if results:
                 context_str = "\n\n### RELEVANT ARCHITECTURAL CONTEXT:\n"
@@ -64,23 +62,8 @@ async def run_planner(state: CodebaseState):
                     snippet = res['content'][:1500]
                     context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
                 existing_context += context_str
-        else:
-            # Fallback: global codebase_index collection (legacy)
-            from utils.vector_store import VectorStore
-            vs = VectorStore(collection_name="codebase_index")
-            if vs.count() > 0:
-                print(f"[Planner] Searching global vector store for: {user_intent}")
-                results = vs.search(user_intent, n_results=3)
-                if results:
-                    context_str = "\n\n### RELEVANT ARCHITECTURAL CONTEXT:\n"
-                    for res in results:
-                        source = res['metadata'].get('source', 'Unknown')
-                        snippet = res['content'][:1500]
-                        context_str += f"File: {source}\nContent:\n{snippet}\n---\n"
-                    existing_context += context_str
     except Exception as e:
-        print(f"[Planner] Vector search skipped or failed: {e}")
-    # ---------------------------------
+        print(f"[Planner] Vector search failed: {e}")
 
     framework = state.get("framework", "react")
 
@@ -93,18 +76,7 @@ async def run_planner(state: CodebaseState):
     response = await resilient_call(llm.ainvoke, messages, agent_name="planner")
     tokens = extract_tokens(response)
     
-    # Parse the response content as JSON robustly
     content = response.content
-    with open("planner_raw.txt", "w", encoding="utf-8") as f:
-        f.write(content)
-        
-    with open("planner_debug.txt", "w", encoding="utf-8") as f:
-        f.write(f"USER INTENT: {user_intent}\n")
-        f.write(f"HISTORY LEN: {len(history_list)}\n")
-        f.write(f"HISTORY PREVIEW: {recent_history[:200]}...\n")
-    
-    print(f"DEBUG: Planner Raw Output length: {len(content)}")
-    
     plan = parse_json_dict(content)
     
     if not plan:
@@ -123,56 +95,30 @@ async def run_planner(state: CodebaseState):
     files = plan.get("files", [])
 
     # MANDATORY STRUCTURAL ENFORCEMENT
-    framework = state.get("framework", "react")
-    
-    mandatory_files = {}
-    if framework == "react":
-        mandatory_files = {
-            "package.json": "Standard project configuration",
-            "index.html": "SPA entry point",
-            "src/index.jsx": "React mounting logic",
-            "src/App.jsx": "Main Router and state shell",
-            "src/App.test.jsx": "Automated smoke test",
-            "src/index.css": "Global Tailwind styles",
-            "vite.config.js": "Vite build configuration",
-            "tailwind.config.js": "Tailwind UI configuration",
-            "postcss.config.js": "PostCSS directives"
-        }
-    elif framework == "express":
-        mandatory_files = {
-            "package.json": "Node.js configuration",
-            "server.js": "Main Express application entry point",
-            "tests/server.test.js": "API integration test",
-            ".env": "Environment variables"
-        }
-    elif framework == "fullstack":
-        mandatory_files = {
-            ".env": "Environment variables for frontend and backend ports",
-            "package.json": "Integrated Monorepo configuration with concurrently",
-            "backend/server.js": "Main Express backend entry point",
-            "backend/supabase.js": "Supabase client initialization and auth helpers",
-            "backend/api.js": "Backend API routes and controllers",
-            "frontend/index.html": "React frontend entry point",
-            "frontend/vite.config.js": "Vite configuration with proxy",
-            "frontend/src/index.jsx": "React mounting logic",
-            "frontend/src/App.jsx": "Frontend Router and state shell",
-            "frontend/src/index.css": "Global Tailwind styles",
-            "frontend/src/services/api.js": "Frontend API client for backend communication"
-        }
+    # REDUCED MONOREPO: Enforce flat structure for instant rendering.
+    mandatory_files = {
+        "package.json": "Standard project configuration",
+        "index.html": "SPA entry point",
+        "src/index.jsx": "React mounting logic",
+        "src/App.jsx": "Main Router and state shell",
+        "src/index.css": "Global Tailwind styles",
+        "vite.config.js": "Vite build configuration",
+        "tailwind.config.js": "Tailwind configuration",
+        "postcss.config.js": "PostCSS configuration"
+    }
 
-    # Assign Credentials Agent if needed (e.g. Supabase mentioned)
+    # Assign Credentials Agent if needed
     if "supabase" in user_intent.lower() or "auth" in user_intent.lower():
         if not any(a.get("agent") == "credentials_agent" for a in assignments):
-            print("[PLANNER] Injecting credentials_agent task for external service setup")
             assignments.append({
                 "agent": "credentials_agent",
-                "task": "Create required API keys and configure .env for external services",
+                "task": "Create required API keys and configure .env",
                 "priority": "high"
             })
 
     for path, desc in mandatory_files.items():
         if not any(f.get("path") == path for f in files):
-            print(f"[PLANNER SAFETY] Injecting missing mandatory file into plan ({framework}): {path}")
+            print(f"[PLANNER SAFETY] Injecting mandatory file: {path}")
             files.append({"path": path, "description": f"Priority: {desc}"})
     
     plan["files"] = files

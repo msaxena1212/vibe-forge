@@ -24,13 +24,25 @@ async def run_react_specialist(state: CodebaseState):
 
     # Build context
     code_context = "\n".join([f"--- FILE: {path} ---\n{data['content']}" for path, data in files.items() if isinstance(path, str)])
+
+    # ELITE: Inject remote URLs for visibility in preview
+    fulfilled_images = {
+        img.get("path", "image"): img.get("url")
+        for img in state.get("images_to_generate", []) if img.get("status") == "fulfilled"
+    }
     
+    plan_info = state.get("plan", {})
+    reasoning = state.get("reasoning", "")
+    plan_summary = state.get("plan_summary", "")
+    design_tokens = state.get("design_tokens", {})
+
     messages = [
         SystemMessage(content=prompt),
-        HumanMessage(content=f"User Intent: {user_intent}\n\nCURRENT CODE:\n{code_context}")
+        HumanMessage(content=f"User Intent: {user_intent}\n\nProject Reasoning: {reasoning}\nTechnical Plan: {plan_summary}\nDesign Tokens: {json.dumps(design_tokens)}\nAvailable Assets: {json.dumps(fulfilled_images)}\n\nCURRENT CODE:\n{code_context}\n\n[LOGIC INJECTION]: You MUST use the remote 'url' for image src attributes. Follow the 3-tier architecture strictly. Use standard React Router (HashRouter) for links and navigation. Output STRICT JSON.")
     ]
     
-    response = await llm.ainvoke(messages)
+    from utils.llm import resilient_call
+    response = await resilient_call(llm.ainvoke, messages, agent_name="react_specialist")
     content = response.content
     
     patches_applied = 0
@@ -38,7 +50,8 @@ async def run_react_specialist(state: CodebaseState):
         data = parse_json_dict(content)
         patches = data.get("patches", [])
         for patch in patches:
-            path = patch.get("path")
+            # Handle both 'path' and 'patch' keys to match prompt/historical schemas
+            path = patch.get("path") or patch.get("patch")
             new_content = patch.get("new_content")
             
             if not path or not isinstance(path, str):

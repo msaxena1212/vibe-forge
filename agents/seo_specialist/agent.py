@@ -33,7 +33,7 @@ async def run_seo_specialist(state: CodebaseState):
     ]
 
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="seo_specialist")
     content = response.content
     tokens = extract_tokens(response)
     

@@ -210,7 +210,7 @@ async def run_validator(state: CodebaseState):
     ]
     try:
         from utils.llm import resilient_call
-        response = await resilient_call(llm.ainvoke, messages)
+        response = await resilient_call(llm.ainvoke, messages, agent_name="validator")
         tokens = extract_tokens(response)
     except Exception as e:
         print(f"[ERROR] LLM call failed during validation: {e}")

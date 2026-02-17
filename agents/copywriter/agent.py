@@ -25,13 +25,19 @@ async def run_copywriter(state: CodebaseState):
     reasoning = state.get("reasoning", "")
     plan_summary = state.get("plan_summary", "")
 
+    # ELITE: Inject remote URLs for visibility in preview
+    fulfilled_images = {
+        img.get("path", "image"): img.get("url")
+        for img in state.get("images_to_generate", []) if img.get("status") == "fulfilled"
+    }
+
     messages = [
         SystemMessage(content=system_prompt),
-        HumanMessage(content=f"User Intent: {user_intent}\nPlanning Reasoning: {reasoning}\nPlan Summary: {plan_summary}\nDesign Tokens: {json.dumps(design_tokens)}\nMock Data: {json.dumps(mock_data)}")
+        HumanMessage(content=f"User Intent: {user_intent}\nPlanning Reasoning: {reasoning}\nPlan Summary: {plan_summary}\nDesign Tokens: {json.dumps(design_tokens)}\nMock Data: {json.dumps(mock_data)}\nAvailable Assets: {json.dumps(fulfilled_images)}\n\n[LOGIC INJECTION]: You MUST generate specific, catchy names for the project and products. ABSOLUTELY FORBIDDEN to use placeholders like '[Project Name]' or '[Cake Shop]'. Use the remote 'url' from Available Assets if you suggest file contents. Output STRICT JSON.")
     ]
 
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="copywriter")
     content = response.content
     tokens = extract_tokens(response)
     

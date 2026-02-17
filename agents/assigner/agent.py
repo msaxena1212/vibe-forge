@@ -28,7 +28,7 @@ async def run_assigner(state: CodebaseState):
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="assigner")
     content = response.content
     
     data = parse_json_dict(content)

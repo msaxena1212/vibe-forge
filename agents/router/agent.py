@@ -56,7 +56,7 @@ async def run_router(state: CodebaseState):
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="router")
     content = response.content.strip()
     
     route = "planner" # Default

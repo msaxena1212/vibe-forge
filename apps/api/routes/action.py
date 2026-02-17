@@ -24,7 +24,12 @@ async def analyze_action(request: ActionRequest):
                 project_id=request.project_id,
                 entry_point="router"
             ),
-            media_type="application/x-ndjson"
+            media_type="application/x-ndjson",
+            headers={
+                "X-Accel-Buffering": "no",
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive"
+            }
         )
         
     except Exception as e:

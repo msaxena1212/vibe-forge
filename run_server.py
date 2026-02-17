@@ -32,6 +32,6 @@ if __name__ == "__main__":
         uvicorn.run(
             "apps.api.main:app",
             host=os.getenv("HOST", "localhost"),
-            port=os.getenv("PORT", 8002),
+            port=int(os.getenv("PORT", 8002)),
             reload=False,
         )

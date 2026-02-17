@@ -19,9 +19,7 @@ NODE_NAMES = {
     "seeker": "🔍 Seeker: Conducting industry research...",
     "copywriter": "✒️ Copywriter: Crafting high-conversion copy...",
     "fetch_images": "🌐 Asset Scout: Sourcing visual media...",
-    "image_generator": "🖼️ Artist: Fulfilling thematic assets...",
     "generator": "💻 Developer: Implementing components...",
-    "backend_architect": "⚙️ Backend: Designing data architecture...",
     "react_specialist": "⚛️ React: Building advanced components...",
     "linker": "🔗 Linker: Optimizing dependency graph...",
     "ui_specialist": "💎 UI Pro: Adding premium design polish...",
@@ -48,7 +46,6 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         if user_email:
             try:
                 async with httpx.AsyncClient() as client:
-                    # Use localhost for internal linking if both are local
                     django_url = os.getenv("DJANGO_API_URL", "http://localhost:8001/api/consume-tokens/")
                     token_resp = await client.post(django_url, json={"email": user_email, "amount": 2})
                     if token_resp.status_code != 200:
@@ -69,7 +66,7 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
         plan_summary = ""
         design_tokens = {}
 
-        # Load previous state from checkpoint (session memory)
+        # Load previous state from checkpoint
         use_memory = True
         try:
             from utils.db import get_checkpointer
@@ -81,7 +78,6 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 checkpoint_state = checkpoint_tuple.checkpoint.get("channel_values", {})
                 if "messages" in checkpoint_state and checkpoint_state["messages"]:
                     messages = checkpoint_state["messages"][-20:]
-                    print(f"[CHECKPOINT] workflow_runner loaded {len(messages)} messages")
                 if "files" in checkpoint_state:
                     files = checkpoint_state.get("files", {})
                 if "dependencyGraph" in checkpoint_state:
@@ -97,13 +93,11 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 if "total_tokens" in checkpoint_state:
                     total_tokens = checkpoint_state.get("total_tokens", 0)
             else:
-                print(f"[CHECKPOINT] No checkpoint for {active_project_id}, falling back to DB")
                 use_memory = False
         except Exception as ckpt_err:
-            print(f"[CHECKPOINT] Checkpoint load failed, falling back to DB: {ckpt_err}")
+            print(f"[CHECKPOINT] Checkpoint load failed: {ckpt_err}")
             use_memory = False
 
-        # Fallback: load from DB if no checkpoint
         if not use_memory:
             existing_data = await store.get_latest(active_project_id)
             if existing_data:
@@ -121,7 +115,6 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                     elif msg.role == "assistant":
                         messages.append(AIMessage(content=msg.content))
 
-        # Append current user message
         messages.append(HumanMessage(content=intent))
 
         initial_state = CodebaseState(
@@ -137,7 +130,7 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             seo_report={},
             images_to_generate=[],
             diagnostic_report="",
-            current_step=entry_point, # Set explicit start
+            current_step=entry_point,
             total_tokens=total_tokens,
             token_usage={},
             project_id=active_project_id,
@@ -145,126 +138,109 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             errors=[]
         )
 
-        # For edit/debug requests on existing projects, skip ChromaDB re-save (files already there)
         skip_chroma = bool(project_id and files)
         await store.save_snapshot(intent, sanitize_state(initial_state), project_id=active_project_id, skip_chromadb=skip_chroma)
 
-        # Use workflow with memory (checkpointing) — pass entry_point so edit/debug/chat start deterministically
         try:
             workflow = await create_workflow_with_memory(entry_point=entry_point)
         except Exception:
-            print("[CHECKPOINT] create_workflow_with_memory failed, falling back to stateless")
             workflow = create_workflow(entry_point=entry_point)
 
-        # If starting at router, we can yield the classification event if we want
-        # But since we might be forcing entry, we just start the flow
         yield json.dumps({"type": "status", "name": entry_point, "content": NODE_NAMES.get(entry_point, "Working..."), "project_id": active_project_id}) + "\n"
 
         final_result = initial_state.copy()
-        changed_files = {}  # Track only files that were actually changed during this session
-        # Snapshot of pre-edit file contents for change detection
+        changed_files = {}
         pre_edit_files = {}
         for p, fd in files.items():
-            if isinstance(fd, dict):
-                pre_edit_files[p] = fd.get("content", "")
-            else:
-                pre_edit_files[p] = str(fd)
+            if isinstance(fd, dict): pre_edit_files[p] = fd.get("content", "")
+            else: pre_edit_files[p] = str(fd)
 
         config = {"configurable": {"thread_id": active_project_id}, "recursion_limit": 250}
-        async for event in workflow.astream(initial_state, config=config):
-            for node_name, update in event.items():
-                if "reasoning" in update and update["reasoning"]:
-                    yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
+        
+        # --- HEARTBEAT WRAPPER ---
+        stream_it = workflow.astream(initial_state, config=config).__aiter__()
+        next_event_task = None
 
-                for key, value in update.items():
-                    if key == "total_tokens":
-                        final_result["total_tokens"] = final_result.get("total_tokens", 0) + value
-                    elif key == "model_calls":
-                        final_result["model_calls"] = final_result.get("model_calls", 0) + value
-                    elif key == "token_usage":
-                        current = final_result.get("token_usage", {})
-                        for ag, cnt in value.items():
-                            current[ag] = current.get(ag, 0) + cnt
-                        final_result["token_usage"] = current
-                    elif key == "files":
-                        cur = final_result.get("files", {})
-                        cur.update(value)
-                        final_result["files"] = cur
-                        # Only stream and save files whose content ACTUALLY differs from pre-edit state
-                        for path, file_data in value.items():
-                            if isinstance(file_data, dict) and "content" in file_data:
-                                file_content = file_data["content"]
-                                file_agent = file_data.get("lastEditedBy", node_name)
-                                old_content = pre_edit_files.get(path, "")
-                                # Skip unchanged files — only stream/save actual edits
-                                if file_content == old_content:
-                                    continue
-                                changed_files[path] = {"content": file_content, "lastEditedBy": file_agent}
-                                print(f"[EDIT] File actually changed: {path} (by {file_agent})")
-                                yield json.dumps({
-                                    "type": "file",
-                                    "path": path,
-                                    "content": file_content,
-                                    "agent": file_agent,
-                                    "project_id": active_project_id
-                                }) + "\n"
-                                # Save ONLY this changed file to ChromaDB
-                                try:
-                                    code_store.save_single_file(active_project_id, path, file_content, file_agent)
-                                except Exception as cs_err:
-                                    print(f"[ChromaDB] Stream save failed for {path}: {cs_err}")
-                    elif key == "messages":
-                        # Overwrite with current list to avoid doubling from incremental updates
-                        # Agents like 'chatter' return the full updated list.
-                        final_result["messages"] = value
-                    elif key == "logs":
-                        for log in value:
-                            yield json.dumps({"type": "console", "content": log["content"], "source": log["source"], "project_id": active_project_id}) + "\n"
-                    elif key == "project_description":
-                            yield json.dumps({"type": "description", "content": value, "project_id": active_project_id}) + "\n"
-                            final_result[key] = value
-                    else:
-                        final_result[key] = value
+        while True:
+            if next_event_task is None:
+                next_event_task = asyncio.create_task(stream_it.__anext__())
+            
+            done, pending = await asyncio.wait([next_event_task], timeout=15.0)
+            
+            if next_event_task in done:
+                try:
+                    event = next_event_task.result()
+                    next_event_task = None
+                except StopAsyncIteration:
+                    break
+                except Exception as e:
+                    print(f"[STREAM] Exception: {e}")
+                    traceback.print_exc()
+                    yield json.dumps({"type": "error", "content": str(e)}) + "\n"
+                    break
 
-                # Predict next status
-                next_node = None
-                if node_name == "planner": next_node = "copywriter"
-                elif node_name == "copywriter": next_node = "image_generator"
-                elif node_name == "image_generator": next_node = "generator"
-                elif node_name == "generator": next_node = "linker"
-                elif node_name == "linker": next_node = "seo_specialist"
-                elif node_name == "seo_specialist": next_node = "validator"
-                elif node_name == "validator": next_node = "compiler"
-                elif node_name == "compiler": 
-                    if "errors" in update and update["errors"]: next_node = "debugger"
-                    else: next_node = "deployer"
-                elif node_name == "deployer": next_node = None
-                elif node_name == "editor": next_node = "validator"
-                elif node_name == "debugger": next_node = "linker" # Loop back
-                
-                if next_node and next_node in NODE_NAMES:
-                    yield json.dumps({"type": "status", "name": next_node, "content": NODE_NAMES[next_node], "project_id": active_project_id}) + "\n"
+                for node_name, update in event.items():
+                    if "reasoning" in update and update["reasoning"]:
+                        yield json.dumps({"type": "reasoning", "agent": node_name, "content": update["reasoning"], "project_id": active_project_id}) + "\n"
 
-        # Finalize — only batch-save CHANGED files to ChromaDB (not entire codebase)
+                    for key, value in update.items():
+                        if key == "total_tokens": final_result["total_tokens"] += value
+                        elif key == "model_calls": final_result["model_calls"] = final_result.get("model_calls", 0) + value
+                        elif key == "token_usage":
+                            current = final_result.get("token_usage", {})
+                            for ag, cnt in value.items(): current[ag] = current.get(ag, 0) + cnt
+                            final_result["token_usage"] = current
+                        elif key == "files":
+                            cur = final_result.get("files", {})
+                            cur.update(value)
+                            final_result["files"] = cur
+                            for path, file_data in value.items():
+                                if isinstance(file_data, dict) and "content" in file_data:
+                                    file_content = file_data["content"]
+                                    file_agent = file_data.get("lastEditedBy", node_name)
+                                    if file_content == pre_edit_files.get(path, ""): continue
+                                    changed_files[path] = {"content": file_content, "lastEditedBy": file_agent}
+                                    yield json.dumps({"type": "file", "path": path, "content": file_content, "agent": file_agent, "project_id": active_project_id}) + "\n"
+                                    try: code_store.save_single_file(active_project_id, path, file_content, file_agent)
+                                    except Exception as cs_err: print(f"[ChromaDB] Save error for {path}: {cs_err}")
+                        elif key == "messages": final_result["messages"] = value
+                        elif key == "logs":
+                            for log in value: yield json.dumps({"type": "console", "content": log["content"], "source": log["source"], "project_id": active_project_id}) + "\n"
+                        elif key == "project_description":
+                                yield json.dumps({"type": "description", "content": value, "project_id": active_project_id}) + "\n"
+                                final_result[key] = value
+                        else: final_result[key] = value
+
+                    next_node = None
+                    if node_name == "planner": next_node = "copywriter"
+                    elif node_name == "copywriter": next_node = "fetch_images"
+                    elif node_name == "fetch_images": next_node = "generator"
+                    elif node_name == "generator": next_node = "linker"
+                    elif node_name == "linker": next_node = "seo_specialist"
+                    elif node_name == "seo_specialist": next_node = "validator"
+                    elif node_name == "validator": next_node = "compiler"
+                    elif node_name == "compiler": 
+                        if "errors" in update and update["errors"]: next_node = "debugger"
+                        else: next_node = "deployer"
+                    elif node_name == "deployer": next_node = None
+                    elif node_name == "editor": next_node = "validator"
+                    elif node_name == "debugger": next_node = "linker"
+                    
+                    if next_node and next_node in NODE_NAMES:
+                        yield json.dumps({"type": "status", "name": next_node, "content": NODE_NAMES[next_node], "project_id": active_project_id}) + "\n"
+            else:
+                yield json.dumps({"type": "ping", "content": "keep-alive", "project_id": active_project_id}) + "\n"
+
         sanitized_result = sanitize_state(final_result)
         if changed_files:
-            try:
-                code_store.save_project_files(active_project_id, changed_files)
-                print(f"[ChromaDB] Saved {len(changed_files)} changed files for project {active_project_id}")
-            except Exception as cs_err:
-                print(f"[ChromaDB] Batch save failed: {cs_err}")
+            try: code_store.save_project_files(active_project_id, changed_files)
+            except Exception as cs_err: print(f"[ChromaDB] Batch save failed: {cs_err}")
 
-        # Emit compile_signal only if files were actually changed (so frontend rebuilds Sandpack preview)
         if changed_files:
-            yield json.dumps({
-                "type": "compile_signal",
-                "project_id": active_project_id,
-                "content": "Edit complete. Rebuilding Sandpack preview."
-            }) + "\n"
+            yield json.dumps({"type": "compile_signal", "project_id": active_project_id, "content": "Edit complete. Rebuilding Sandpack preview."}) + "\n"
 
         new_project_id = await store.save_snapshot(intent, sanitized_result, project_id=active_project_id, skip_chromadb=True)
         
-        # Reponse building as before
         last_agent = sanitized_result.get("current_step", "")
         if last_agent == "chat_complete" or "chatter" in sanitized_result.get("token_usage", {}):
             latest_chat = ""
@@ -272,28 +248,16 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
                 if isinstance(msg, dict) and msg.get("role") == "assistant":
                     latest_chat = msg.get("content")
                     break
-                elif hasattr(msg, 'role') and msg.role == "assistant": # Langchain message object
+                elif hasattr(msg, 'role') and msg.role == "assistant":
                     latest_chat = msg.content
                     break
 
-            # Save chat messages to DB for UI history display
             try:
                 await store.add_chat_message(new_project_id, "user", intent)
                 await store.add_chat_message(new_project_id, "assistant", latest_chat or "Ready!")
-            except Exception as cm_err:
-                print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
+            except Exception: pass
 
-            chat_payload = {
-                "type": "chat",
-                "response": latest_chat or "Ready!",
-                "project_id": new_project_id,
-                "suggestions": sanitized_result.get("suggested_actions", [])
-            }
-            # SAVE TO STORE for history persistence
-            await store.add_chat_message(new_project_id, "user", intent)
-            await store.add_chat_message(new_project_id, "assistant", chat_payload["response"])
-            
-            yield json.dumps(chat_payload) + "\n"
+            yield json.dumps({"type": "chat", "response": latest_chat or "Ready!", "project_id": new_project_id, "suggestions": sanitized_result.get("suggested_actions", [])}) + "\n"
         else:
             reasoning = sanitized_result.get("reasoning", "")
             plan_summary = sanitized_result.get("plan_summary", "Enhancing the project.")
@@ -301,27 +265,24 @@ async def stream_generator_wrapper(intent: str, project_id: str | None = None, m
             seo = sanitized_result.get("seo_report", {})
             if seo:
                 assistant_text += f"## 🚀 Performance & SEO\n- **SEO Score**: {seo.get('audit_report', {}).get('seo_score', 'N/A')}\n- **Accessibility**: {seo.get('audit_report', {}).get('a11y_score', 'N/A')}\n\n"
+            
             usage = sanitized_result.get("token_usage", {})
             if usage:
                 rows = "\n".join([f"| {ag.capitalize()} | {cnt} |" for ag, cnt in usage.items()])
                 total = sanitized_result.get('total_tokens', 0)
                 calls = sanitized_result.get('model_calls', 0)
                 avg = round(total / calls, 2) if calls > 0 else 0
-                
                 assistant_text += f"## 📊 Analysis Metrics\n| Metric | Value |\n| :--- | :--- |\n| **Gemini Hits** | `{calls}` |\n| **Avg Tokens/Hit** | `{avg}` |\n| **Total Cost (Est)** | `${round(total * 0.00000015, 6)}` |\n\n"
                 assistant_text += f"### Granular Usage\n| Agent | Tokens |\n| :--- | :--- |\n{rows}\n| **Total** | **{total}** |\n\n"
             assistant_text += "I've updated your workspace. View the files and preview to see the results."
 
-            # Save chat messages to DB for UI history display
             try:
                 await store.add_chat_message(new_project_id, "user", intent)
                 await store.add_chat_message(new_project_id, "assistant", assistant_text)
-            except Exception as cm_err:
-                print(f"[CHAT_MESSAGE] Failed to save chat messages: {cm_err}")
+            except Exception: pass
             
             sanitized_result["project_id"] = new_project_id
             sanitized_result["assistant_response"] = assistant_text
-            # IMPORTANT: Project ID must be top-level for frontend consistency
             yield json.dumps({"type": "result", "data": sanitized_result, "project_id": new_project_id}) + "\n"
     except Exception as e:
         traceback.print_exc()

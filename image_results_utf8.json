@@ -1,0 +1,206 @@
+﻿DATABASE_URL : postgresql://postgres.vvvhpxbagmuujnitrpru:4CUtK4EYt2xN@aws-1-ap-south-1.pooler.supabase.com:6543/postgres
+{
+  "count": 25,
+  "images": [
+    {
+      "project_id": "f67d2653-1045-4546-a086-ebd544ed8ed9",
+      "intent": "heyyy",
+      "path": "assets/hero/floral-hero.jpg",
+      "url": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop",
+      "local_path": "public/assets/floral-hero.png",
+      "description": "A beautiful, wide-angle shot of an elegant floral arrangement, suitable for a hero section or banner."
+    },
+    {
+      "project_id": "f67d2653-1045-4546-a086-ebd544ed8ed9",
+      "intent": "heyyy",
+      "path": "assets/products/product-card-01.jpg",
+      "url": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop",
+      "local_path": "public/assets/product-card-01.png",
+      "description": "A modern, minimalist floral arrangement with a clean, neutral background. Ideal for a clean product card design."
+    },
+    {
+      "project_id": "f67d2653-1045-4546-a086-ebd544ed8ed9",
+      "intent": "heyyy",
+      "path": "assets/products/product-card-02.jpg",
+      "url": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop",
+      "local_path": "public/assets/product-card-02.png",
+      "description": "A lush, vibrant bouquet shot against a dark, moody background to create a premium, high-contrast look."
+    },
+    {
+      "project_id": "f67d2653-1045-4546-a086-ebd544ed8ed9",
+      "intent": "heyyy",
+      "path": "assets/products/product-card-03.jpg",
+      "url": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop",
+      "local_path": "public/assets/product-card-03.png",
+      "description": "A professionally lit studio shot of a single, elegant flower. Perfect for showcasing a specific product with focus."
+    },
+    {
+      "project_id": "f67d2653-1045-4546-a086-ebd544ed8ed9",
+      "intent": "heyyy",
+      "path": "assets/products/product-card-04.jpg",
+      "url": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=1280&auto=format&fit=crop",
+      "local_path": "public/assets/product-card-04.png",
+      "description": "An artistic Ikebana-style floral design, conveying a sense of artistry and unique craftsmanship for a premium product card."
+    },
+    {
+      "project_id": "1758123a-1827-4e4a-a0eb-7db1be3bd93c",
+      "intent": "helloo",
+      "path": "public/assets/hero_image.png",
+      "url": "https://images.unsplash.com/photo-1562322940-1baee07298d8",
+      "local_path": "assets/hero_image.png",
+      "description": "High-quality modern salon interior with a welcoming atmosphere."
+    },
+    {
+      "project_id": "1758123a-1827-4e4a-a0eb-7db1be3bd93c",
+      "intent": "helloo",
+      "path": "public/assets/gallery1.jpg",
+      "url": "https://images.unsplash.com/photo-1588744394244-1423a6e7066f",
+      "local_path": "assets/gallery1.png",
+      "description": "Professional photo of a woman with a stylish haircut, showcasing salon expertise."
+    },
+    {
+      "project_id": "3857663c-c126-412c-a2eb-e3d63674b0d6",
+      "intent": "create a pos software",
+      "path": "frontend/public/assets/coffee.png",
+      "url": "https://images.unsplash.com/photo-1555982189-475fbadc3281?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTh8fGN1cCUyMG9mJTIwY29mZmVlfGVufDB8fDB8fHww&auto=format&fit=crop&w=500&q=60",
+      "local_path": "assets/coffee.png",
+      "description": "A top-down shot of a beautifully poured latte art in a ceramic cup, set on a rustic wooden table with soft, natural light."
+    },
+    {
+      "project_id": "3857663c-c126-412c-a2eb-e3d63674b0d6",
+      "intent": "create a pos software",
+      "path": "frontend/public/assets/croissant.png",
+      "url": "https://images.unsplash.com/photo-1605296867304-46d383488698?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8Y3JvaXNzYW50fGVufDB8fDB8fHww&auto=format&fit=crop&w=500&q=60",
+      "local_path": "assets/croissant.png",
+      "description": "A perfectly golden-brown, flaky croissant on a linen napkin, with a shallow depth of field emphasizing the texture."
+    },
+    {
+      "project_id": "0b65582b-2a94-475a-87fa-e375b1f3e755",
+      "intent": "create a website for elitemindz - a servbice based company",
+      "path": "frontend/public/assets/hero_image.png",
+      "url": "https://images.unsplash.com/photo-1519389950473-47a0b9c578e0?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8Y29uc3VsdGluZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/hero_image.png",
+      "description": "Professional hero image with a dark background and blue accents, representing consulting services."
+    },
+    {
+      "project_id": "0b65582b-2a94-475a-87fa-e375b1f3e755",
+      "intent": "create a website for elitemindz - a servbice based company",
+      "path": "frontend/public/assets/consulting.png",
+      "url": "https://images.unsplash.com/photo-1507842214779-393bd6d15b4a?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTh8fGJ1c2luZXNzJTIwY29uc3VsdGluZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=640&q=80",
+      "local_path": "assets/consulting.png",
+      "description": "Modern icon-style image representing consulting services.  Could be cropped to a circle or square."
+    },
+    {
+      "project_id": "0b65582b-2a94-475a-87fa-e375b1f3e755",
+      "intent": "create a website for elitemindz - a servbice based company",
+      "path": "frontend/public/assets/training.png",
+      "url": "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NzB8fHRyYWluaW5nfGVufDB8fDB8fHww&auto=format&fit=crop&w=640&q=80",
+      "local_path": "assets/training.png",
+      "description": "Modern icon-style image representing training services. Could be cropped to a circle or square."
+    },
+    {
+      "project_id": "0b65582b-2a94-475a-87fa-e375b1f3e755",
+      "intent": "create a website for elitemindz - a servbice based company",
+      "path": "frontend/public/assets/about_us.png",
+      "url": "https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dGVhbSUyMGNvbGxhYm9yYXRpb258ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/about_us.png",
+      "description": "Professional image for the 'About Us' page, showcasing team collaboration in a modern office setting."
+    },
+    {
+      "project_id": "eae24d30-f826-46fd-b5b7-201004fa1917",
+      "intent": "create a pos software",
+      "path": "public/assets/coffee.png",
+      "url": "https://images.unsplash.com/photo-1517256693519-ead3da8d233a?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTh8fGNvZmZlZSUyMGN1cHxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=500&q=60",
+      "local_path": "assets/coffee.png",
+      "description": "Professional photo of a latte art coffee cup."
+    },
+    {
+      "project_id": "eae24d30-f826-46fd-b5b7-201004fa1917",
+      "intent": "create a pos software",
+      "path": "public/assets/croissant.png",
+      "url": "https://images.unsplash.com/photo-1548697249-678c6e18204d?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8Y3JvaXNzYW50fGVufDB8fDB8fHww&auto=format&fit=crop&w=500&q=60",
+      "local_path": "assets/croissant.png",
+      "description": "High-quality photo of a golden, flaky croissant."
+    },
+    {
+      "project_id": "d9ad744f-ce89-44fd-9271-b5e0f1fb4462",
+      "intent": "hello",
+      "path": "public/assets/product_placeholder.png",
+      "url": "https://images.unsplash.com/photo-1519389950473-47a04cae5842?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTB8fHByb2R1Y3QlMjBwbGFjZWhvbGRlcnxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=2000&q=60",
+      "local_path": "assets/product_placeholder.png",
+      "description": "Clean, well-lit product shot on a white background. Suitable as a placeholder."
+    },
+    {
+      "project_id": "cf428b92-e088-4819-a9df-e08bfcda112a",
+      "intent": "hello",
+      "path": "public/assets/hero_image.png",
+      "url": "https://images.unsplash.com/photo-1613077863798-c905a6d5ca5a?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8MTB8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/hero_image.png",
+      "description": "Stylish nail art design on a model's hand, showcasing intricate details and vibrant colors."
+    },
+    {
+      "project_id": "cf428b92-e088-4819-a9df-e08bfcda112a",
+      "intent": "hello",
+      "path": "public/assets/floral_fantasy.png",
+      "url": "https://images.unsplash.com/photo-1637935721185-0b63341420d4?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8MTh8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/floral_fantasy.png",
+      "description": "Close-up of a nail art design with intricate floral patterns and pastel colors."
+    },
+    {
+      "project_id": "cf428b92-e088-4819-a9df-e08bfcda112a",
+      "intent": "hello",
+      "path": "public/assets/geometric_chic.png",
+      "url": "https://images.unsplash.com/photo-1637935694543-6255c9c8771e?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8MjJ8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/geometric_chic.png",
+      "description": "Modern geometric nail art design with bold and contrasting colors."
+    },
+    {
+      "project_id": "015dd96e-653d-431c-9d36-40e9f105d826",
+      "intent": "hey there",
+      "path": "public/assets/hero_image.png",
+      "url": "https://images.unsplash.com/photo-1607601921374-04a9a1521738?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8MTh8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/hero_image.png",
+      "description": "High-resolution image of elegantly manicured nails with intricate nail art, set against a blurred, luxurious background."
+    },
+    {
+      "project_id": "015dd96e-653d-431c-9d36-40e9f105d826",
+      "intent": "hey there",
+      "path": "public/assets/nail_art_1.png",
+      "url": "https://images.unsplash.com/photo-1614448478111-5d54b26839f3?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8MTZ8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=800&q=60",
+      "local_path": "assets/nail_art_1.png",
+      "description": "Close-up shot of a hand with a sophisticated nail art design featuring delicate patterns and colors."
+    },
+    {
+      "project_id": "015dd96e-653d-431c-9d36-40e9f105d826",
+      "intent": "hey there",
+      "path": "public/assets/nail_art_2.png",
+      "url": "https://images.unsplash.com/photo-1623039906738-830e398a716f?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8NjB8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=800&q=60",
+      "local_path": "assets/nail_art_2.png",
+      "description": "Hand showcasing a creative and unique nail art design, highlighting the artistic skill and attention to detail."
+    },
+    {
+      "project_id": "015dd96e-653d-431c-9d36-40e9f105d826",
+      "intent": "hey there",
+      "path": "public/assets/nail_art_3.png",
+      "url": "https://images.unsplash.com/photo-1630246155794-a5e9242e9435?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxzZWFyY2h8NTF8fG5haWwlMjBhcnR8ZW58MHx8MHx8&auto=format&fit=crop&w=800&q=60",
+      "local_path": "assets/nail_art_3.png",
+      "description": "Modern nail art design with geometric shapes and bold color combinations, capturing a contemporary aesthetic."
+    },
+    {
+      "project_id": "58a25fcd-c654-4bac-b1ba-19abb47432a4",
+      "intent": "hola",
+      "path": "public/assets/background.png",
+      "url": "https://images.unsplash.com/photo-1505356601331-642c53b58635?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8YXVyb3JhJTIwZ3JhZGllbnR8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=1920&q=80",
+      "local_path": "assets/background.png",
+      "description": "Soft, blurred background with aurora gradient colors for sleep timer app."
+    },
+    {
+      "project_id": "58a25fcd-c654-4bac-b1ba-19abb47432a4",
+      "intent": "hola",
+      "path": "public/assets/ocean_sound_icon.png",
+      "url": "https://images.unsplash.com/photo-1519682337058-a94d50369e7c?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NXx8b2NlYW4lMjB3YXZlJTIwaWNvbnxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=256&q=60",
+      "local_path": "assets/ocean_sound_icon.png",
+      "description": "Simple ocean wave icon representing ocean sound."
+    }
+  ]
+}

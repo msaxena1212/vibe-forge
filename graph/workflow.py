@@ -3,7 +3,6 @@ from .state import CodebaseState
 from agents.router.agent import run_router
 from agents.planner.agent import run_planner
 from agents.copywriter.agent import run_copywriter
-from agents.image_generator.agent import run_image_generator
 from agents.generator.agent import run_generator
 from agents.linker.agent import run_linker
 from agents.validator.agent import run_validator
@@ -14,13 +13,12 @@ from agents.credentials.agent import run_credentials_agent
 from agents.assigner.agent import run_assigner
 from agents.seeker.agent import run_seeker
 from agents.fetch_images.agent import run_fetch_images
-from agents.backend_architect.agent import run_backend_architect
 from agents.react_specialist.agent import run_react_specialist
 from agents.ui_specialist.agent import run_ui_specialist
 from agents.compiler.agent import run_compiler
 from agents.debugger.agent import run_debugger
 from agents.chatter.agent import run_chatter
-from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_editor
+from .router import route_request, route_validator, route_assignments, route_compiler, route_debugger, route_editor, route_safety
 
 # ============================================================
 # LANGSMITH TRACING INTEGRATION - ADDED
@@ -51,7 +49,6 @@ def create_workflow(entry_point: str = "router"):
     workflow.add_node("seeker", run_seeker)
     workflow.add_node("copywriter", run_copywriter)
     workflow.add_node("fetch_images", run_fetch_images)
-    workflow.add_node("image_generator", run_image_generator)
     workflow.add_node("generator", run_generator)
     workflow.add_node("linker", run_linker)
     workflow.add_node("ui_specialist", run_ui_specialist)
@@ -65,7 +62,6 @@ def create_workflow(entry_point: str = "router"):
     
     # Advanced Capability Nodes
     workflow.add_node("credentials_agent", run_credentials_agent)
-    workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Orchestration - Use provided entry point
@@ -100,7 +96,6 @@ def create_workflow(entry_point: str = "router"):
         route_assignments,
         {
             "credentials_agent": "credentials_agent",
-            "backend_architect": "backend_architect",
             "react_specialist": "react_specialist",
             "seeker": "seeker"
         }
@@ -108,12 +103,10 @@ def create_workflow(entry_point: str = "router"):
     
     workflow.add_edge("seeker", "copywriter")
     workflow.add_edge("credentials_agent", "assigner")
-    workflow.add_edge("backend_architect", "assigner")
     workflow.add_edge("react_specialist", "assigner")
     
     workflow.add_edge("copywriter", "fetch_images")
-    workflow.add_edge("fetch_images", "image_generator")
-    workflow.add_edge("image_generator", "generator")
+    workflow.add_edge("fetch_images", "generator")
     workflow.add_edge("generator", "ui_specialist")
     workflow.add_edge("ui_specialist", "seo_specialist")
     workflow.add_edge("seo_specialist", "linker")
@@ -230,7 +223,6 @@ async def create_workflow_with_memory(entry_point: str = "router"):
     workflow.add_node("seeker", run_seeker)
     workflow.add_node("copywriter", run_copywriter)
     workflow.add_node("fetch_images", run_fetch_images)
-    workflow.add_node("image_generator", run_image_generator)
     workflow.add_node("generator", run_generator)
     workflow.add_node("linker", run_linker)
     workflow.add_node("ui_specialist", run_ui_specialist)
@@ -240,9 +232,7 @@ async def create_workflow_with_memory(entry_point: str = "router"):
     workflow.add_node("editor", run_editor)
     workflow.add_node("debugger", run_debugger)
     workflow.add_node("chatter", run_chatter)
-    workflow.add_node("guardrail", run_guardrail)
     workflow.add_node("credentials_agent", run_credentials_agent)
-    workflow.add_node("backend_architect", run_backend_architect)
     workflow.add_node("react_specialist", run_react_specialist)
 
     # Set entry point (configurable for edit/debug/chat paths)
@@ -266,7 +256,6 @@ async def create_workflow_with_memory(entry_point: str = "router"):
         route_assignments,
         {
             "credentials_agent": "credentials_agent",
-            "backend_architect": "backend_architect",
             "react_specialist": "react_specialist",
             "seeker": "seeker"
         }
@@ -274,12 +263,10 @@ async def create_workflow_with_memory(entry_point: str = "router"):
 
     workflow.add_edge("seeker", "copywriter")
     workflow.add_edge("credentials_agent", "assigner")
-    workflow.add_edge("backend_architect", "assigner")
     workflow.add_edge("react_specialist", "assigner")
 
     workflow.add_edge("copywriter", "fetch_images")
-    workflow.add_edge("fetch_images", "image_generator")
-    workflow.add_edge("image_generator", "generator")
+    workflow.add_edge("fetch_images", "generator")
     workflow.add_edge("generator", "ui_specialist")
     workflow.add_edge("ui_specialist", "seo_specialist")
     workflow.add_edge("seo_specialist", "linker")

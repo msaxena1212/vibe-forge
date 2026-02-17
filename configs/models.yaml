@@ -33,21 +33,21 @@
 # ORIGINAL GEMINI MODELS (COMMENTED OUT FOR REFERENCE)
 # ============================================================
 models:
-  planner: models/gemini-2.5-pro
-  generator: models/gemini-2.5-pro
-  editor: models/gemini-2.5-pro
-  linker: models/gemini-2.5-pro
-  assigner: models/gemini-2.5-pro
-  backend_architect: models/gemini-2.5-pro
-  react_specialist: models/gemini-2.5-pro
-  seeker: models/gemini-2.5-pro
-  chatter: models/gemini-2.5-pro
-  debugger: models/gemini-2.5-pro
-  copywriter: models/gemini-2.5-pro
-  frontend_developer: models/gemini-2.5-pro
-  fetch_images: models/gemini-2.5-pro
-  image_generator: models/gemini-2.5-pro
-  router: models/gemini-2.5-pro
-  seo_specialist: models/gemini-2.5-pro
-  ui_specialist: models/gemini-2.5-pro
-  validator: models/gemini-2.5-pro
+  planner: models/gemini-2.0-flash
+  generator: models/gemini-2.0-flash
+  editor: models/gemini-2.0-flash
+  linker: models/gemini-2.0-flash
+  assigner: models/gemini-2.0-flash
+  backend_architect: models/gemini-2.0-flash
+  react_specialist: models/gemini-2.0-flash
+  seeker: models/gemini-2.0-flash
+  chatter: models/gemini-2.0-flash
+  debugger: models/gemini-2.0-flash
+  copywriter: models/gemini-2.0-flash
+  frontend_developer: models/gemini-2.0-flash
+  fetch_images: models/gemini-2.0-flash
+  image_generator: models/gemini-2.0-flash
+  router: models/gemini-2.0-flash
+  seo_specialist: models/gemini-2.0-flash
+  ui_specialist: models/gemini-2.0-flash
+  validator: models/gemini-2.0-flash

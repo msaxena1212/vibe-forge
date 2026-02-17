@@ -30,13 +30,19 @@ async def run_ui_specialist(state: CodebaseState):
     reasoning = state.get("reasoning", "")
     plan_summary = state.get("plan_summary", "")
 
+    # ELITE: Inject remote URLs to protect them during polish
+    fulfilled_images = {
+        img.get("path", "image"): img.get("url")
+        for img in state.get("images_to_generate", []) if img.get("status") == "fulfilled"
+    }
+
     messages = [
         SystemMessage(content=prompt),
-        HumanMessage(content=f"User Intent: {user_intent}\nProject Context: {reasoning}\nTechnical Plan: {plan_summary}\n\nDESIGN TOKENS:\n{tokens_json}\n\nCURRENT CODE:\n{code_context}")
+        HumanMessage(content=f"User Intent: {user_intent}\nProject Context: {reasoning}\nTechnical Plan: {plan_summary}\nAvailable Assets: {json.dumps(fulfilled_images)}\n\nDESIGN TOKENS:\n{tokens_json}\n\nCURRENT CODE:\n{code_context}\n\n[LOGIC INJECTION]: You MUST use the remote 'url' for image src attributes. PROTECT existing remote URLs. Follow the 3-tier architecture strictly. Output STRICT JSON.")
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="ui_specialist")
     tokens = extract_tokens(response)
     content = response.content
     

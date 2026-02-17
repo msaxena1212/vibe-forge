@@ -69,7 +69,7 @@ async def run_chatter(state: CodebaseState):
     # ---------------------------------
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="chatter")
     
     data = parse_json_dict(response.content)
     chat_response = data.get("response", "Processing request...")

@@ -118,6 +118,16 @@ class CodeStore:
             traceback.print_exc()
             return None
 
+    def _is_binary(self, path: str) -> bool:
+        """Check if a file extension indicates a binary asset."""
+        binary_extensions = {
+            '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico',
+            '.pdf', '.zip', '.tar', '.gz', '.mp4', '.mov', '.avi',
+            '.mp3', '.wav', '.woff', '.woff2', '.ttf', '.eot'
+        }
+        _, ext = os.path.splitext(path.lower())
+        return ext in binary_extensions
+
     # ----------------------------------------------------------------
     # Project-level file operations
     # ----------------------------------------------------------------
@@ -148,6 +158,15 @@ class CodeStore:
             content = file_data.get("content", "") if isinstance(file_data, dict) else str(file_data)
             if not content.strip():
                 continue
+
+            # Binary asset handling: Don't index large binary content as text
+            # ALSO: Limit size to avoid ChromaDB Cloud quota (16KB)
+            MAX_INDEX_SIZE = 12000 # 12KB safe limit
+
+            if self._is_binary(path):
+                content = f"[BINARY ASSET: {path}]"
+            elif len(content.encode('utf-8')) > MAX_INDEX_SIZE:
+                content = f"[LARGE FILE: {path}] content truncated for indexing. size: {len(content.encode('utf-8'))} bytes."
 
             language = path.split('.')[-1] if '.' in path else 'text'
             agent = file_data.get("lastEditedBy", "unknown") if isinstance(file_data, dict) else "unknown"
@@ -240,6 +259,15 @@ class CodeStore:
             return
 
         try:
+            # Binary asset handling
+            # ALSO: Limit size to avoid ChromaDB Cloud quota (16KB)
+            MAX_INDEX_SIZE = 12000 # 12KB safe limit
+
+            if self._is_binary(path):
+                content = f"[BINARY ASSET: {path}]"
+            elif len(content.encode('utf-8')) > MAX_INDEX_SIZE:
+                content = f"[LARGE FILE: {path}] content truncated for indexing. size: {len(content.encode('utf-8'))} bytes."
+
             language = path.split('.')[-1] if '.' in path else 'text'
             file_id = self._file_id(project_id, path)
             collection.upsert(

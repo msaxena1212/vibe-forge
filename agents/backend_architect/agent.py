@@ -31,7 +31,7 @@ async def run_backend_architect(state: CodebaseState):
     ]
     
     from utils.llm import resilient_call
-    response = await resilient_call(llm.ainvoke, messages)
+    response = await resilient_call(llm.ainvoke, messages, agent_name="backend_architect")
     content = response.content
     
     patches_applied = 0
