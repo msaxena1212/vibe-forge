@@ -54,7 +54,7 @@ planner_raw.txt
 planner_debug.txt
 verify_*.py
 debug_*.py
-run_server*.py
+
 test_*.py
 *.log
 frontend/p/*
