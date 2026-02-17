@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 # Add cwd to path for utils
 sys.path.append(os.getcwd())
-from utils.db import PSYCOPG_URL
+from utils.db import PSYCOPG_DIRECT_URL as PSYCOPG_URL  # Use direct connection for DDL
 
 async def fix_pk():
     print(f"Connecting to database...")

@@ -181,15 +181,65 @@
 import sys
 import asyncio
 
-# ============================================================
-# 🔥 WINDOWS EVENT LOOP FIX (backup measure)
-# ============================================================
+# ################################################################
+# ################################################################
+# ##                                                            ##
+# ##   OLD WINDOWS EVENT LOOP FIX (COMMENTED OUT)               ##
+# ##   Problem: set_event_loop_policy() only affects FUTURE     ##
+# ##   loops. When running "uvicorn apps.api.main:app",         ##
+# ##   uvicorn creates a ProactorEventLoop BEFORE this code     ##
+# ##   runs. So the policy change has NO effect on the           ##
+# ##   already-running loop. psycopg then crashes with:          ##
+# ##   "Psycopg cannot use the 'ProactorEventLoop'"             ##
+# ##                                                            ##
+# ################################################################
+# ################################################################
+# if sys.platform == "win32":
+#     try:
+#         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+#     except Exception:
+#         pass
+# ################################################################
+# ##               END OLD WINDOWS FIX                          ##
+# ################################################################
+
+
+# ################################################################
+# ################################################################
+# ##                                                            ##
+# ##   NEW WINDOWS EVENT LOOP FIX (ACTIVE)                      ##
+# ##                                                            ##
+# ##   Two-part fix:                                            ##
+# ##   1. Set policy (affects future loops)                     ##
+# ##   2. If ProactorEventLoop already running, REPLACE it      ##
+# ##      with a SelectorEventLoop so psycopg can work          ##
+# ##   3. uvicorn.run() uses loop="asyncio" (see bottom)        ##
+# ##                                                            ##
+# ################################################################
+# ################################################################
 if sys.platform == "win32":
+    import selectors
+
+    # Part 1: Set policy for any future event loops
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+    # Part 2: If a ProactorEventLoop is already set (but not yet running),
+    #         replace it with a SelectorEventLoop now
     try:
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    except Exception:
-        pass
-# ============================================================
+        _current_loop = asyncio.get_event_loop()
+        if isinstance(_current_loop, asyncio.ProactorEventLoop):
+            print("[WINDOWS FIX] Replacing ProactorEventLoop with SelectorEventLoop")
+            _selector = selectors.SelectSelector()
+            _new_loop = asyncio.SelectorEventLoop(_selector)
+            asyncio.set_event_loop(_new_loop)
+    except RuntimeError:
+        pass  # No event loop yet — policy will handle it
+
+    print("[WINDOWS FIX] Event loop policy set to WindowsSelectorEventLoopPolicy")
+# ################################################################
+# ##               END NEW WINDOWS FIX                          ##
+# ################################################################
+
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -335,13 +385,93 @@ async def get_project_messages(project_id: str):
     ]
 
 
-# ============================================================
-# ENTRYPOINT
-# ============================================================
+# ################################################################
+# ################################################################
+# ##                                                            ##
+# ##   OLD ENTRYPOINT (COMMENTED OUT)                           ##
+# ##   Missing loop="asyncio" — uvicorn defaults to             ##
+# ##   ProactorEventLoop on Windows, breaking psycopg           ##
+# ##                                                            ##
+# ################################################################
+# ################################################################
+# if __name__ == "__main__":
+#     uvicorn.run(
+#         "apps.api.main:app",
+#         host="0.0.0.0",
+#         port=8000,
+#         reload=False,
+#     )
+# ################################################################
+# ##               END OLD ENTRYPOINT                           ##
+# ################################################################
+
+
+# ################################################################
+# ################################################################
+# ##                                                            ##
+# ##   SECOND ATTEMPT (ALSO COMMENTED OUT)                      ##
+# ##   uvicorn.run() calls asyncio.run() internally WITHOUT     ##
+# ##   passing loop_factory. On Windows Python 3.11+,           ##
+# ##   asyncio.run() IGNORES the event loop policy and          ##
+# ##   creates ProactorEventLoop anyway. So loop="asyncio"      ##
+# ##   does NOT fix it.                                         ##
+# ##                                                            ##
+# ################################################################
+# ################################################################
+# if __name__ == "__main__":
+#     uvicorn.run(
+#         "apps.api.main:app",
+#         host="0.0.0.0",
+#         port=8000,
+#         reload=False,
+#         loop="asyncio",
+#     )
+# ################################################################
+# ##               END SECOND ATTEMPT                           ##
+# ################################################################
+
+
+# ################################################################
+# ################################################################
+# ##                                                            ##
+# ##   NEW ENTRYPOINT (ACTIVE) — WINDOWS PSYCOPG FIX           ##
+# ##                                                            ##
+# ##   The ONLY way to guarantee SelectorEventLoop on Windows:  ##
+# ##   Call asyncio.run() OURSELVES with loop_factory that      ##
+# ##   explicitly creates SelectorEventLoop. This bypasses      ##
+# ##   uvicorn's internal asyncio.run() which ignores policy.   ##
+# ##                                                            ##
+# ##   Usage:  python -m apps.api.main                          ##
+# ##                                                            ##
+# ################################################################
+# ################################################################
 if __name__ == "__main__":
-    uvicorn.run(
+    import selectors
+
+    port = int(os.getenv("PORT", 8000))
+    host = os.getenv("HOST", "0.0.0.0")
+
+    config = uvicorn.Config(
         "apps.api.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=False,  # IMPORTANT on Windows
+        host=host,
+        port=port,
+        log_level="info",
+        reload=False,
+        loop="asyncio",
     )
+    server = uvicorn.Server(config)
+
+    if sys.platform == "win32":
+        # CRITICAL: This is the ONLY fix that works.
+        # asyncio.run() with loop_factory forces SelectorEventLoop
+        # BEFORE uvicorn or psycopg touch the event loop.
+        def _selector_loop_factory():
+            return asyncio.SelectorEventLoop(selectors.SelectSelector())
+
+        print(f"[STARTUP] Windows detected — using SelectorEventLoop (port {port})")
+        asyncio.run(server.serve(), loop_factory=_selector_loop_factory)
+    else:
+        asyncio.run(server.serve())
+# ################################################################
+# ##               END NEW ENTRYPOINT                           ##
+# ################################################################

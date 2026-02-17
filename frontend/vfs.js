@@ -385,7 +385,8 @@ class SandpackManager {
             {
                 externalResources: ['https://cdn.tailwindcss.com'],
                 showErrorScreen: true,
-                showLoadingScreen: true
+                showLoadingScreen: true,
+                showOpenInCodeSandbox: false
             }
         );
 
