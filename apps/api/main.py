@@ -345,32 +345,37 @@ async def on_startup():
 # ============================================================
 # API ENDPOINTS
 # ============================================================
-# @app.get("/api/v1/projects")
-# async def get_projects():
-#     from apps.api.deps import get_project_store
-
-#     store = get_project_store()
-#     projects = await store.get_history()
-#     return [p.model_dump() for p in projects]
-
-from pydantic import BaseModel
-from typing import List
-
-class ProjectRequest(BaseModel):
-    id: List[str]
-
-@app.post("/api/v1/projects")
-async def get_projects(request: ProjectRequest):
+@app.get("/api/v1/projects")
+async def get_projects():
     from apps.api.deps import get_project_store
 
-    print("Received IDs from body:", request.id)
-
     store = get_project_store()
-
-    all_projects = await store.get_history()
-    projects = [p for p in all_projects if str(p.id) in request.id]
-
+    projects = await store.get_history()
     return [p.model_dump() for p in projects]
+
+# from pydantic import BaseModel
+# from typing import List
+
+# class ProjectRequest(BaseModel):
+#     id: List[str]
+
+# @app.post("/api/v1/projects")
+# async def get_projects(request: ProjectRequest):
+#     from apps.api.deps import get_project_store
+
+#     print("Received IDs from body:", request.id)
+
+#     store = get_project_store()
+
+#     all_projects = await store.get_history()
+#     projects = [p for p in all_projects if str(p.id) in request.id]
+
+#     return [p.model_dump() for p in projects]
+
+
+#################################################################3
+##################################################################3
+###################################################################
 
 @app.get("/api/v1/projects/{project_id}/files")
 async def get_project_files(project_id: str):

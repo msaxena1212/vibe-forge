@@ -1,3 +1,15 @@
+// ─── Block Sandpack telemetry (causes CORS errors on localhost) ───
+(function blockSandpackTelemetry() {
+    const _origFetch = window.fetch;
+    window.fetch = function (input, init) {
+        const url = typeof input === 'string' ? input : (input?.url || '');
+        if (url.includes('col.csbops.io') || url.includes('codesandbox.io/api/v1/sandboxes')) {
+            return Promise.resolve(new Response('{}', { status: 200 }));
+        }
+        return _origFetch.call(this, input, init);
+    };
+})();
+
 class VFSStore {
     constructor(dbName = 'vibe_vfs', version = 1) {
         this.dbName = dbName;
