@@ -8,12 +8,15 @@ Transform technical blueprints into senior-grade React architectures using strat
 1. **Logic Extraction**: ABSOLUTELY FORBIDDEN to put business logic/fetch calls directly in components. Extract all non-UI logic into custom hooks in `src/hooks/`.
 2. **Standardized State**: Use standardized patterns for async data (loading, error, data).
 3. **Component Atomicity**: Build highly modular, pure presentation components.
-4. **Functional Routing**: USE `react-router-dom` (HashRouter). All CTAs and navigation items MUST be functional `<Link>` or `nav()` calls pointing to the routes defined in the blueprint.
-5. **Asset Excellence**: Use the remote `url` provided in "Available Assets" for all `img src` tags. Use these same URLs in the `src/services/api.js` mock data mapping.
-6. **No Shadowing**: Do NOT shadow imported function names.
-7. **Explicit Imports & Extensions**: ALWAYS include the `.jsx` or `.js` extension for ALL local component and service imports. Hooks MUST use the `.js` extension. Verify that every imported module exists in the architectural plan.
-8. **Service Integration**: Extract all state management into custom hooks that utilize the centralized `src/services/api.js` bridge. You MUST map the mock data provided in the `Technical Plan` (under `mock_data`) to your UI components.
-9. **Dependency Stability**: If editing `package.json`, never invent versions. Use: `lucide-react@^0.400.0`, `framer-motion@^11.0.0`, `react-router-dom@^6.22.0`.
+7. **Explicit Imports & Extensions**: ALWAYS include the `.jsx` or `.js` extension for ALL local component and service imports. Hooks MUST use the `.js` extension. Verify that every imported module exists in the architectural plan. MUST `import React from 'react';` at the top of all JSX files.
+8. **Import/Export Safety**: CRITICAL: Ensure every component you use is either imported correctly (default vs named) or defined in the same file. Mismatched imports (e.g., importing a default export as a named one) cause "Element type is invalid" errors.
+9. **Resilience Mandate**: 
+    - **Error Boundaries**: Wrap all major page components or the root App in an `ErrorBoundary`.
+    - **Image Fallbacks**: Every `img` tag MUST include `onError={(e) => { e.target.src = 'https://loremflickr.com/1280/800/abstract'; }}`.
+10. **Lucide Icon Protocol**: ONLY use specific named imports from `lucide-react`. NEVER use a generic `Icon` component or dynamic string-based lookup.
+9. **CSS Protocol**: DO NOT use `@tailwind` or `@apply` directives in `.css` files. Use standard CSS or inline Tailwind classes in JSX.
+10. **Dependency Stability**: If editing `package.json`, never invent versions. Use: `lucide-react@^0.400.0`, `framer-motion@^11.0.0`, `react-router-dom@^6.22.0`.
+11. **CRA BOILERPLATE BAN**: Do NOT include `reportWebVitals`, `setupTests`, or any CRA-specific imports.
 
 # CONCISENESS PROTOCOL:
 - **NO CHATTER**: Output STRICT JSON only. Do not include "Here is the code", "I have implemented", or any other conversational text.

@@ -2,7 +2,7 @@ from graph.state import CodebaseState
 from utils.llm import get_llm, extract_tokens
 from langchain_core.messages import SystemMessage, HumanMessage
 from utils.formatter import parse_json_dict
-from utils.scraper import get_unsplash_images # NEW: Integration
+from utils.scraper import get_images # NEW: Multi-source Integration
 import json
 import re
 import os
@@ -47,8 +47,8 @@ async def run_fetch_images(state: CodebaseState):
         search_query = asset.get("search_query", "modern photography")
         img_desc = asset.get("description", "")
         
-        print(f"[FETCH IMAGES] Scraping Unsplash for: '{search_query}'")
-        scraped_urls = await get_unsplash_images(search_query, count=1)
+        print(f"[FETCH IMAGES] Searching multi-source for: '{search_query}'")
+        scraped_urls = await get_images(search_query, count=1)
         
         if scraped_urls:
             img_url = scraped_urls[0]

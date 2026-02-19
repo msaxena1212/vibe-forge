@@ -77,9 +77,13 @@ async def run_linker(state: CodebaseState):
                 root_files = [".env", "package.json", ".gitignore", "README.md", "docker-compose.yml", "Dockerfile"]
                 if path == "public/index.html": path = "index.html"
                 
-                if path not in root_files and not path.startswith("backend/") and not path.startswith("frontend/"):
-                    print(f"[LINKER PATHING] Adding frontend/ prefix to {path}")
-                    path = f"frontend/{path}"
+                if path not in root_files and not path.startswith("backend/"):
+                    # Only add frontend/ if the project state already has frontend/ files,
+                    # otherwise stick to flat hierarchy for Sandpack compatibility.
+                    has_frontend_dirs = any(p.startswith("frontend/") for p in files.keys())
+                    if has_frontend_dirs and not path.startswith("frontend/"):
+                        print(f"[LINKER PATHING] Adding frontend/ prefix to {path}")
+                        path = f"frontend/{path}"
             else:
                 if path == "public/index.html": path = "index.html"
 

@@ -50,7 +50,8 @@ def check_structural_integrity(files: dict, framework: str = "react") -> list[st
     
     # 1. Critical Files (Senior Engineering Tier)
     p = "frontend/" if framework == "fullstack" else ""
-    required = ["package.json", ".env", f"{p}index.html", f"{p}src/index.jsx", f"{p}src/App.jsx", f"{p}src/index.css"]
+    # REMOVED .env as mandatory to avoid blocking loops. Sandpack rarely needs it.
+    required = ["package.json", f"{p}index.html", f"{p}src/index.jsx", f"{p}src/App.jsx", f"{p}src/index.css"]
     
     if framework == "fullstack":
         required.extend(["backend/server.js", "backend/api.js", "backend/supabase.js"])

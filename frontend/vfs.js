@@ -1,19 +1,3 @@
-/**
- * VFS (Virtual File System) Module
- * =================================
- * Replaces server-side file storage with browser-native alternatives:
- *   Layer 1: VFSStore          - IndexedDB for persistent file storage
- *   Layer 2: SandpackManager   - @codesandbox/sandpack-client for in-browser preview
- *   Layer 3: VFSCoordinator    - Orchestrates SSE -> IndexedDB -> Sandpack flow
- *
- * Sandpack Client docs: https://sandpack.codesandbox.io/docs/advanced-usage/client
- * No special headers required (unlike WebContainers which needed COOP/COEP).
- */
-
-// ============================================================
-// Layer 1: IndexedDB VFS Store
-// ============================================================
-
 class VFSStore {
     constructor(dbName = 'vibe_vfs', version = 1) {
         this.dbName = dbName;
@@ -164,13 +148,6 @@ class VFSStore {
 }
 
 
-// ============================================================
-// Layer 2: Sandpack Manager (@codesandbox/sandpack-client)
-// Uses the CodeSandbox bundler to run React projects in-browser.
-// No npm install needed — bundling happens instantly in the iframe.
-// Docs: https://sandpack.codesandbox.io/docs/advanced-usage/client
-// ============================================================
-
 class SandpackManager {
     constructor() {
         /** @type {import('@codesandbox/sandpack-client').SandpackClient | null} */
@@ -189,10 +166,6 @@ class SandpackManager {
         if (this.onTerminalOutput) this.onTerminalOutput(entry);
     }
 
-    /**
-     * Dynamically import sandpack-client from esm.sh CDN.
-     * Only loads once; subsequent calls are no-ops.
-     */
     async _ensureLoaded() {
         if (this._loadSandpackClient) return;
         this._log('Loading @codesandbox/sandpack-client from CDN...');
@@ -206,18 +179,6 @@ class SandpackManager {
         }
     }
 
-    /**
-     * Convert project files from our format to Sandpack format.
-     *
-     * Input (agent state format):
-     *   { "src/App.jsx": { content: "...", ... }, "package.json": { content: "..." } }
-     *
-     * Output (Sandpack format):
-     *   { "/src/App.jsx": { code: "..." }, "/package.json": { code: "..." } }
-     *
-     * Skips Vite-specific config files that conflict with Sandpack's CRA bundler.
-     * Ensures /public/index.html exists for the CRA environment.
-     */
     _convertFiles(files) {
         const sandpackFiles = {};
 
@@ -271,12 +232,6 @@ class SandpackManager {
             };
         }
 
-        // CRITICAL: CRA entry point is ALWAYS /src/index.js.
-        // When template:'react' is used, Sandpack merges custom files with
-        // template defaults. The template provides its OWN /src/index.js.
-        // If we only have /src/index.jsx (different extension = different file),
-        // the template's default index.js runs instead of our code → white screen.
-        // Fix: ALWAYS create /src/index.js that bridges to the actual entry.
         if (!sandpackFiles['/src/index.js']) {
             if (sandpackFiles['/src/index.jsx']) {
                 // Project uses /src/index.jsx (common React pattern)
@@ -301,11 +256,6 @@ class SandpackManager {
         return sandpackFiles;
     }
 
-    /**
-     * Extract dependencies from the project's package.json.
-     * Always ensures react and react-dom are present.
-     * Removes Vite-specific deps that aren't needed in Sandpack.
-     */
     _extractDependencies(files) {
         const raw = files['package.json'] || files['/package.json'];
         if (!raw) return { react: '^18.0.0', 'react-dom': '^18.0.0' };
@@ -326,6 +276,15 @@ class SandpackManager {
             delete deps['autoprefixer'];
             delete deps['postcss'];
             delete deps['tailwindcss'];
+            delete deps['react-scripts'];
+            delete deps['web-vitals'];
+
+            // Remove testing libraries
+            Object.keys(deps).forEach(key => {
+                if (key.startsWith('@testing-library/')) {
+                    delete deps[key];
+                }
+            });
 
             return deps;
         } catch (e) {
@@ -334,10 +293,6 @@ class SandpackManager {
         }
     }
 
-    /**
-     * Entry point for CRA is always /src/index.js.
-     * We guarantee this file exists via _convertFiles() bridge logic.
-     */
     _detectEntry(files) {
         return '/src/index.js';
     }
@@ -358,10 +313,6 @@ class SandpackManager {
             this.destroy();
         }
 
-        // CRITICAL: Clear srcdoc before Sandpack takes over.
-        // Browsers give srcdoc precedence over src — if srcdoc is set
-        // (e.g., from a previous syncPreview "waiting" message), the
-        // bundler URL that Sandpack sets via iframe.src will be ignored.
         iframeEl.removeAttribute('srcdoc');
         iframeEl.src = 'about:blank';
 
@@ -397,6 +348,9 @@ class SandpackManager {
 
             if (msg.type === 'status') {
                 this._log(`[status] ${msg.status}`);
+                if (msg.status === 'transpiling') {
+                    this._log('Bundler is transpiling modules... this can take a moment for large dependency sets.');
+                }
                 if (this.onStatusChange) this.onStatusChange(msg.status);
             } else if (msg.type === 'done') {
                 this._log('[done] Bundling complete, preview ready.');
@@ -449,7 +403,7 @@ class SandpackManager {
      */
     destroy() {
         if (this._unsubListener) {
-            try { this._unsubListener(); } catch (_) {}
+            try { this._unsubListener(); } catch (_) { }
             this._unsubListener = null;
         }
         if (this.client) {
@@ -476,11 +430,6 @@ class SandpackManager {
         this.terminalOutput = [];
     }
 }
-
-
-// ============================================================
-// Layer 3: VFS Coordinator
-// ============================================================
 
 class VFSCoordinator {
     constructor() {
@@ -519,10 +468,6 @@ class VFSCoordinator {
         };
     }
 
-    /**
-     * Called by SSE handler when a "file" event is received.
-     * Stores file in IndexedDB. Sandpack update happens on compile_signal.
-     */
     async handleFileEvent(projectId, path, content, agent) {
         // Save to IndexedDB
         await this.vfsStore.saveFile(projectId, path, content, { agent });
@@ -534,11 +479,6 @@ class VFSCoordinator {
         if (this.onFileReceived) this.onFileReceived(path, agent);
     }
 
-    /**
-     * Trigger Sandpack preview creation/update:
-     *   Load files from IndexedDB -> create or update Sandpack preview
-     * No npm install needed — Sandpack bundles instantly in-browser.
-     */
     async handleCompileSignal(projectId) {
         if (this.isCompiling) {
             console.warn('[VFS] Compilation already in progress, skipping.');
@@ -586,44 +526,27 @@ class VFSCoordinator {
         }
     }
 
-    /**
-     * Load a project from IndexedDB (e.g., on page refresh).
-     * Returns files dict in the same format as state["files"].
-     */
     async loadProject(projectId) {
         const files = await this.vfsStore.getAllFiles(projectId);
         console.log(`[VFS] Loaded ${Object.keys(files).length} files from IndexedDB for project ${projectId}`);
         return files;
     }
 
-    /**
-     * Delete all files for a project from IndexedDB.
-     */
     async deleteProject(projectId) {
         await this.vfsStore.deleteProject(projectId);
         console.log(`[VFS] Deleted project ${projectId} from IndexedDB`);
     }
 
-    /**
-     * List all project IDs stored in IndexedDB.
-     */
     async listProjects() {
         return this.vfsStore.listProjects();
     }
 
-    /**
-     * Teardown Sandpack client and release resources.
-     */
     teardown() {
         this.sandpackManager.destroy();
         this.isCompiling = false;
     }
 }
 
-
-// ============================================================
-// Export as global (for use in index.html <script> tags)
-// ============================================================
 window.VFSStore = VFSStore;
 window.SandpackManager = SandpackManager;
 window.VFSCoordinator = VFSCoordinator;
