@@ -72,8 +72,34 @@ async def run_fetch_images(state: CodebaseState):
         })
         print(f"[FETCH IMAGES] Fulfilled asset {img_path} with URL: {img_url}")
 
+    # Ingest URLs into plan mock_data if available
+    plan = state.get("plan", {})
+    mock_data = plan.get("mock_data", {})
+    
+    if mock_data:
+        # Create a mapping of path -> url
+        url_map = {img["path"]: img["url"] for img in updated_images}
+        
+        # Helper to recursively replace placeholders
+        def inject_urls(obj):
+            if isinstance(obj, dict):
+                return {k: inject_urls(v) for k, v in obj.items()}
+            elif isinstance(obj, list):
+                return [inject_urls(i) for i in obj]
+            elif isinstance(obj, str):
+                # If the string matches a path or ends with a path, replace it
+                for path, url in url_map.items():
+                    if obj == path or obj.endswith(f"/{path}") or obj.endswith(path):
+                        return url
+                return obj
+            return obj
+
+        plan["mock_data"] = inject_urls(mock_data)
+
     return {
         "images_to_generate": updated_images,
+        "plan": plan,
+        "mock_data": plan.get("mock_data", {}),
         "current_step": "assets_fulfilled",
         "total_tokens": tokens,
         "token_usage": {"fetch_images": tokens},

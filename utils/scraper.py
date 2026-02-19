@@ -10,7 +10,7 @@ async def get_unsplash_images(query: str, count: int = 1) -> List[str]:
     """
     # Sanitize query
     search_query = query.replace(" ", "+")
-    url = f"https://unsplash.com/napi/search/photos?query={search_query}&per_page={count + 5}"
+    url = f"https://unsplash.com/napi/search/photos?query={search_query}&per_page=2"
     
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

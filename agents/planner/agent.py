@@ -99,6 +99,7 @@ async def run_planner(state: CodebaseState):
     mandatory_files = {
         "package.json": "Standard project configuration",
         "index.html": "SPA entry point",
+        "src/index.js": "Sandpack entry bridge",
         "src/index.jsx": "React mounting logic",
         "src/App.jsx": "Main Router and state shell",
         "src/index.css": "Global Tailwind styles",

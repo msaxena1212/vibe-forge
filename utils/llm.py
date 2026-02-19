@@ -136,9 +136,9 @@ async def resilient_call(func, messages: List[BaseMessage], agent_name: str = "u
     
     # Tiered Fallback Sequence
     model_sequence = [
-        config.get(agent_name, "models/gemini-1.5-pro"),
-        "models/gemini-1.5-flash-latest", # More reliable flash identifier
-        "gemini-1.5-flash",               # Alternative identifier
+        config.get(agent_name, "models/gemini-2.0-flash"),
+        "models/gemini-2.5-flash", # More reliable flash identifier
+        "gemini-2.5-flash-lite",               # Alternative identifier
         "llama-3.3-70b-versatile"         # Final Groq fallback
     ]
     
