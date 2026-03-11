@@ -2,29 +2,34 @@
 
 ## TL;DR - Deploy in 3 Steps
 
-### Step 1: Setup Environment
+### Step 1: Setup & Verify
 ```bash
 cd frontend_app
 cp .env.example .env.local
 # Edit .env.local and add your API_URL
+
+# Verify deployment readiness
+npm run check-deploy
 ```
 
 ### Step 2: Build
 ```bash
-npm install  # Already done, but safe to run
+npm install  # If dependencies not installed
 npm run build
 ```
 
 ### Step 3: Deploy
 ```bash
-# Option A: Vercel CLI
+# Option A: Vercel CLI (fastest)
+npm install -g vercel
 vercel deploy --prod
 
 # Option B: GitHub + Vercel (recommended for CI/CD)
 git push origin main
-# Deploy from Vercel dashboard
+# Auto-deploys from Vercel dashboard
 
 # Option C: Any Hosting (upload dist/ folder)
+# Copy the frontend_app/dist folder to your hosting
 ```
 
 ---
@@ -53,6 +58,7 @@ git push origin main
 | `npm run build` | Production build | `frontend_app/` |
 | `npm run preview` | Preview production build | `frontend_app/` |
 | `npm run lint` | Check code quality | `frontend_app/` |
+| `npm run check-deploy` | Verify deployment readiness | `frontend_app/` |
 | `npm audit` | Security check | `frontend_app/` |
 
 ---
