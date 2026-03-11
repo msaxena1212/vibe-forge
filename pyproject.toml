@@ -1,7 +1,7 @@
 [project]
-name = "vibe-langgraph"
+name = "vibeforge"
 version = "0.1.0"
-description = "AI-powered coding platform using LangGraph"
+description = "VibeForge — Build apps from vibes, powered by AI agents"
 authors = [{name = "Antigravity", email = "antigravity@example.com"}]
 dependencies = [
     "fastapi>=0.109.0",

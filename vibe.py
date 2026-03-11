@@ -44,7 +44,7 @@ NODE_DISPLAY = {
 async def run_vibe_cli(intent: str, project_id: Optional[str] = None):
     active_project_id = project_id or str(uuid.uuid4())
     
-    console.print(Panel(f"[bold green]Vibe Genie v1.0[/bold green]\n[dim]Project ID: {active_project_id}[/dim]", border_style="green"))
+    console.print(Panel(f"[bold green]VibeForge CLI v1.0[/bold green]\n[dim]Project ID: {active_project_id}[/dim]", border_style="green"))
     console.print(f"[bold cyan]User Intent:[/bold cyan] {intent}\n")
 
     workflow = create_workflow()
@@ -75,7 +75,7 @@ async def run_vibe_cli(intent: str, project_id: Optional[str] = None):
         console=console,
         transient=True
     ) as progress:
-        task = progress.add_task("[cyan]Waking up the Genie...", total=None)
+        task = progress.add_task("[cyan]Waking up VibeForge...", total=None)
         
         final_state = initial_state
         async for event in workflow.astream(initial_state, config={"recursion_limit": 250}):

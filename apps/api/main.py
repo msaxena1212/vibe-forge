@@ -19,15 +19,15 @@
 #         client = Client()
 #         # Set environment variables for tracing
 #         os.environ["LANGCHAIN_TRACING_V2"] = "true"
-#         os.environ["LANGCHAIN_PROJECT"] = "vibe-langgraph-platform"
-#         print("✅ LangSmith tracing enabled for project: vibe-langgraph-platform")
+#         os.environ["LANGCHAIN_PROJECT"] = "vibeforge-platform"
+#         print("✅ LangSmith tracing enabled for project: vibeforge-platform")
 #     except Exception as e:
 #         print(f"⚠️ LangSmith client initialization failed: {e}")
 # else:
 #     print("⚠️ LANGSMITH_API_KEY not set. Tracing disabled.")
 # # ============================================================
 
-# app = FastAPI(title="Vibe LangGraph API", version="3.0")
+# app = FastAPI(title="VibeForge API", version="3.0")
 
 # # ============================================================
 # # CORS MIDDLEWARE - ADDED
@@ -261,7 +261,7 @@ if os.getenv("LANGSMITH_API_KEY"):
         from langsmith import Client  # safe import
         client = Client()
         os.environ["LANGCHAIN_TRACING_V2"] = "true"
-        os.environ["LANGCHAIN_PROJECT"] = "vibe-langgraph-platform"
+        os.environ["LANGCHAIN_PROJECT"] = "vibeforge-platform"
         print("[OK] LangSmith tracing enabled")
     except Exception as e:
         print(f"[WARNING] LangSmith init failed: {e}")
@@ -271,7 +271,7 @@ else:
 # ============================================================
 # FastAPI App
 # ============================================================
-app = FastAPI(title="Vibe LangGraph API", version="3.0")
+app = FastAPI(title="VibeForge API", version="3.0")
 
 # ============================================================
 # CORS

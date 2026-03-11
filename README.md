@@ -1,6 +1,6 @@
-# Vibe LangGraph Platform
+# VibeForge
 
-A generative coding platform inspired by Lovable/Antigravity, powered by LangGraph.
+Build apps from vibes, powered by AI agents.
 
 ## Architecture
 

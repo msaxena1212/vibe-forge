@@ -1,4 +1,4 @@
-# Vibe LangGraph Logic & Orchestration
+# VibeForge Logic & Orchestration
 
 This document details the core engine of the Vibe platform, powered by **LangGraph**. The system uses a state-driven approach to orchestrate multiple specialized agents through a "Planning -> Execution -> Verification -> Recovery" lifecycle.
 

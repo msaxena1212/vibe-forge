@@ -1,0 +1,441 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 215 25% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 215 25% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 25% 15%;
+
+    --primary: 217 91% 35%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 30% 92%;
+    --secondary-foreground: 215 25% 20%;
+
+    --muted: 210 30% 94%;
+    --muted-foreground: 215 15% 45%;
+
+    --accent: 142 76% 36%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
+
+    --border: 214 25% 88%;
+    --input: 214 25% 88%;
+    --ring: 217 91% 35%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 217 91% 35%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 217 91% 35%;
+    --sidebar-accent: 217 91% 30%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 217 91% 30%;
+    --sidebar-ring: 142 76% 36%;
+
+    --chart-1: 217 91% 35%;
+    --chart-2: 142 76% 36%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 280 70% 50%;
+    --chart-5: 340 75% 55%;
+
+    --shadow-sm: 0 1px 2px 0 hsl(215 25% 15% / 0.05);
+    --shadow-md: 0 4px 6px -1px hsl(215 25% 15% / 0.1);
+    --shadow-lg: 0 10px 15px -3px hsl(215 25% 15% / 0.1);
+
+    /* Spacing Variables */
+    --header-height-mobile: 4rem;
+    --header-height-desktop: 5rem;
+    --padding-mobile: 1rem;
+    --padding-desktop: 1.5rem;
+  }
+
+  .dark {
+    --background: 217 33% 10%;
+    --foreground: 210 40% 98%;
+
+    --card: 217 28% 14%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 217 28% 14%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 217 28% 20%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217 28% 18%;
+    --muted-foreground: 215 15% 65%;
+
+    --accent: 142 76% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --warning: 38 92% 55%;
+    --warning-foreground: 0 0% 100%;
+
+    --border: 217 28% 22%;
+    --input: 217 28% 22%;
+    --ring: 217 91% 50%;
+
+    --sidebar-background: 217 33% 10%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 217 91% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 217 28% 18%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217 28% 22%;
+    --sidebar-ring: 142 76% 45%;
+
+    --chart-1: 217 91% 50%;
+    --chart-2: 142 76% 45%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 280 70% 60%;
+    --chart-5: 340 75% 65%;
+
+    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.3);
+    --shadow-md: 0 4px 6px -1px hsl(0 0% 0% / 0.4);
+    --shadow-lg: 0 10px 15px -3px hsl(0 0% 0% / 0.5);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Scrollbar Hide */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Global Scrollbar Hide */
+::-webkit-scrollbar {
+  display: none;
+}
+
+html {
+  scrollbar-width: none;
+}
+
+body {
+  -ms-overflow-style: none;
+}
+
+/* No Hover Effects */
+.no-hover:hover,
+.no-hover:focus,
+.no-hover:active {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Static Background */
+.static-bg {
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.static-bg.no-hover:hover,
+.static-bg.no-hover:focus,
+.static-bg.no-hover:active {
+  background-color: hsl(var(--card)) !important;
+  box-shadow: none !important;
+}
+
+/* Input Styling */
+.dark input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 1;
+}
+
+input::placeholder {
+  color: #462828;
+  opacity: 0.5;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff !important;
+  -webkit-box-shadow: 0 0 0px 1000px rgba(255, 255, 255, 0.05) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+  caret-color: #ffffff;
+}
+
+/* ============================
+   ANIMATIONS
+   ============================ */
+
+@keyframes rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rotate {
+  animation: rotate 2s linear infinite;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes blob {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(30px, -40px) scale(1.1);
+  }
+  66% {
+    transform: translate(-20px, 20px) scale(0.9);
+  }
+}
+
+.animate-blob {
+  animation: blob 8s infinite;
+}
+
+.animation-delay-2000 {
+  animation-delay: 2s;
+}
+
+.animation-delay-4000 {
+  animation-delay: 4s;
+}
+
+.settings-panel-transition {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ============================
+   TOGGLE SWITCH
+   ============================ */
+
+.toggle {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+}
+
+.toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ccc;
+  transition: 0.4s;
+  border-radius: 34px;
+}
+
+.toggle-slider:before {
+  position: absolute;
+  content: "";
+  height: 16px;
+  width: 16px;
+  left: 4px;
+  bottom: 4px;
+  background-color: white;
+  transition: 0.4s;
+  border-radius: 50%;
+}
+
+input:checked + .toggle-slider {
+  background-color: #3b82f6;
+}
+
+input:checked + .toggle-slider:before {
+  transform: translateX(20px);
+}
+
+/* Header */
+.app-header {
+  height: var(--header-height-mobile);
+  padding-left: var(--padding-mobile);
+  padding-right: var(--padding-mobile);
+}
+
+/* Dashboard Background Blobs */
+.dashboard-blob-container {
+  display: none;
+}
+
+/* Hero Text Sizing */
+.hero-title {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+
+.hero-badge {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.hero-description {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Button Sizing */
+.btn-text {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* Input Container */
+.input-container {
+  padding-left: var(--padding-mobile);
+  padding-right: var(--padding-mobile);
+}
+
+.input-textarea {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Content Spacing */
+.content-spacing {
+  gap: 1.5rem;
+}
+
+.main-content-padding {
+  padding-left: 1rem;
+  padding-right: 1rem;
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+/* ============================
+   RESPONSIVE MEDIA QUERIES
+   ============================ */
+
+/* Tablet and above (768px) */
+@media (min-width: 768px) {
+  :root {
+    --header-height-mobile: 5rem;
+    --padding-mobile: 1.5rem;
+  }
+
+  .app-header {
+    height: var(--header-height-desktop);
+    padding-left: var(--padding-desktop);
+    padding-right: var(--padding-desktop);
+  }
+
+  .dashboard-blob-container {
+    display: block;
+  }
+
+  .hero-title {
+    font-size: 3rem;
+    line-height: 1;
+  }
+
+  .hero-badge {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .hero-description {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+  }
+
+  .btn-text {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .input-container {
+    padding-left: var(--padding-desktop);
+    padding-right: var(--padding-desktop);
+  }
+
+  .input-textarea {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .content-spacing {
+    gap: 2.5rem;
+  }
+
+  .main-content-padding {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+    padding-top: 2.5rem;
+    padding-bottom: 2.5rem;
+  }
+
+  
+}
+
+/* Small desktop (1024px) */
+@media (min-width: 1024px) {
+  .hero-title {
+    font-size: 3.75rem;
+    line-height: 1;
+  }
+}
+
+/* Large desktop (1280px) */
+@media (min-width: 1280px) {
+  .hero-title {
+    font-size: 3.75rem;
+    line-height: 1;
+  }
+}
+
+

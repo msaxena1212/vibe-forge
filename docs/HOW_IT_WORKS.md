@@ -1,6 +1,6 @@
-# How Vibe-LangGraph Works
+# How VibeForge Works
 
-Vibe-LangGraph is a high-fidelity agentic coding platform that orchestrates **17 specialized AI agents** to autonomously build, polish, and validate projects. It uses a graph-based architecture powered by **LangGraph** and **Gemini 2.0 Flash**.
+VibeForge is a high-fidelity agentic coding platform that orchestrates **17 specialized AI agents** to autonomously build, polish, and validate projects. It uses a graph-based architecture powered by **LangGraph** and **Gemini 2.0 Flash**.
 
 ## Core Architecture
 

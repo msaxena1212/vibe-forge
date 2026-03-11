@@ -1,6 +1,6 @@
 # Agent Architecture & Technical Deep Dive
 
-This document provides a comprehensive technical breakdown of the Vibe-LangGraph agent system, including specific prompt instructions, output schemas, and the orchestration logic.
+This document provides a comprehensive technical breakdown of the VibeForge agent system, including specific prompt instructions, output schemas, and the orchestration logic.
 
 ## 1. System Overview
 The architecture is built on a **StateGraph** (LangGraph) that manages a shared `CodebaseState`. Agents operate transactionally, modifying the state (files, plan, design tokens) and passing it to the next node.

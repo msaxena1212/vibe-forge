@@ -12,7 +12,7 @@ def start_server():
     """
     Starts the FastAPI server with production settings.
     """
-    print("Vibe LangGraph Production Server starting...")
+    print("VibeForge Production Server starting...")
  
     try:
         from apps.api.main import app

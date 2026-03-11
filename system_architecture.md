@@ -1,4 +1,4 @@
-# Vibe LangGraph Platform - System Architecture
+# VibeForge - System Architecture
 
 ## Table of Contents
 1. [System Overview](#system-overview)
@@ -22,7 +22,7 @@
 
 ## System Overview
 
-**Vibe LangGraph Platform** is a full-stack, AI-powered code generation system that transforms natural language descriptions into production-ready web applications. The platform consists of three primary components:
+**VibeForge** is a full-stack, AI-powered code generation system that transforms natural language descriptions into production-ready web applications. The platform consists of three primary components:
 
 1. **Dashboard Frontend**: User interface for project creation and management
 2. **FastAPI Backend**: Orchestration server managing AI agents and workflow
@@ -1427,7 +1427,7 @@ services:
 
 ## Conclusion
 
-The **Vibe LangGraph Platform** employs a sophisticated system architecture that separates concerns across frontend, backend, and generated project layers. Key architectural decisions include:
+The **VibeForge** employs a sophisticated system architecture that separates concerns across frontend, backend, and generated project layers. Key architectural decisions include:
 
 ✅ **Dual-State Storage**: Files exist on disk (for execution) and in database (for versioning)
 ✅ **Real-Time Feedback**: Server-Sent Events provide live progress updates

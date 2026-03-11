@@ -1,4 +1,4 @@
-# Vibe LangGraph Platform - Complete Project Architecture
+# VibeForge - Complete Project Architecture
 
 ## Table of Contents
 1. [System Overview](#system-overview)
@@ -21,7 +21,7 @@
 
 ## System Overview
 
-**Vibe LangGraph Platform** is an autonomous, multi-agent code generation system that transforms natural language descriptions into production-ready React applications. Built on **LangGraph** and powered by **Google Gemini 2.0 Flash**, the platform orchestrates 17+ specialized AI agents through a sophisticated state-driven workflow.
+**VibeForge** is an autonomous, multi-agent code generation system that transforms natural language descriptions into production-ready React applications. Built on **LangGraph** and powered by **Google Gemini 2.0 Flash**, the platform orchestrates 17+ specialized AI agents through a sophisticated state-driven workflow.
 
 ### Key Capabilities
 - **Full-Stack Generation**: React/Next.js frontends with optional Express backends
@@ -655,7 +655,7 @@ def route_assignments(state: CodebaseState) -> Literal["backend_architect", "rea
 
 #### Core Setup (main.py:1-22)
 ```python
-app = FastAPI(title="Vibe LangGraph API", version="0.1.0")
+app = FastAPI(title="VibeForge API", version="0.1.0")
 
 # CORS Configuration
 app.add_middleware(
@@ -1669,7 +1669,7 @@ Unlike pure code generators, this system:
 
 ## Conclusion
 
-The **Vibe LangGraph Platform** represents a sophisticated multi-agent system that autonomously generates, validates, and compiles production-ready React applications. Through its state-driven architecture, specialized agent ecosystem, self-healing validation loops, and multi-phase build pipeline, it achieves a level of code quality and reliability rarely seen in generative coding platforms.
+The **VibeForge** represents a sophisticated multi-agent system that autonomously generates, validates, and compiles production-ready React applications. Through its state-driven architecture, specialized agent ecosystem, self-healing validation loops, and multi-phase build pipeline, it achieves a level of code quality and reliability rarely seen in generative coding platforms.
 
 **Core Strengths**:
 - **17+ Specialized Agents** for modular, maintainable orchestration

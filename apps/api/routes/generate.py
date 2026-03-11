@@ -66,8 +66,8 @@ async def generate_project(request: GenerateRequest):
             history = await store.get_chat_messages(active_project_id)
         
         friendly_messages = [
-            "Hey there! Ready to build something amazing with ZYNO Genie?",
-            "Hello! I'm ZYNO Genie. How can I assist you with your full-stack project today?",
+            "Hey there! Ready to build something amazing with VibeForge?",
+            "Hello! I'm VibeForge. How can I assist you with your full-stack project today?",
             "Hi! Let’s turn your vibe into a working app.",
             "Greetings! What high-end module are we building today?",
             "Good day! Tell me about your app idea."
@@ -76,7 +76,7 @@ async def generate_project(request: GenerateRequest):
         await store.add_chat_message(active_project_id, "user", intent)
         await store.add_chat_message(active_project_id, "assistant", reply_content)
 
-        response = {"type": "chat", "response": reply_content, "project_id": active_project_id, "suggestions": ["Create an E-commerce Store", "Build a SaaS Dashboard", "Explain ZYNO Genie"]}
+        response = {"type": "chat", "response": reply_content, "project_id": active_project_id, "suggestions": ["Create an E-commerce Store", "Build a SaaS Dashboard", "Explain VibeForge"]}
         async def chat_generator():
             yield json.dumps(response) + "\n"
         return StreamingResponse(chat_generator(), media_type="application/json", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache", "Connection": "keep-alive"})
